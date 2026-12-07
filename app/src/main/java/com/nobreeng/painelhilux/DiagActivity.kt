@@ -444,6 +444,21 @@ class DiagActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        try {
+            buildUi()
+        } catch (t: Throwable) {
+            // se algo falhar, mostra o erro na tela em vez de fechar sem avisar
+            val tv = TextView(this)
+            tv.setBackgroundColor(Color.parseColor("#101418"))
+            tv.setTextColor(Color.WHITE)
+            tv.textSize = 16f
+            tv.setPadding(dp(16), dp(16), dp(16), dp(16))
+            tv.text = "O diagnóstico encontrou um erro ao abrir.\nTire uma foto desta tela e envie.\n\n" + android.util.Log.getStackTraceString(t).take(1800)
+            setContentView(tv)
+        }
+    }
+
+    private fun buildUi() {
         if (Build.VERSION.SDK_INT >= 31) {
             try { requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1) } catch (e: Exception) { }
         }

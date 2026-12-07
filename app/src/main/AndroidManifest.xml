@@ -35,6 +35,8 @@
             android:name=".DiagActivity"
             android:exported="true"
             android:label="Diagnóstico Painel"
+            android:taskAffinity="com.nobreeng.painelhilux.diag"
+            android:launchMode="singleTask"
             android:screenOrientation="landscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

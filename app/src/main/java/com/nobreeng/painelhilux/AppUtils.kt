@@ -53,7 +53,7 @@ object AppUtils {
         val i = Intent(Intent.ACTION_MAIN)
         i.addCategory(Intent.CATEGORY_LAUNCHER)
         i.setClassName(app.pkg, app.cls)
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             ctx.startActivity(i)
         } catch (e: Exception) {
