@@ -1,0 +1,41 @@
+name: Gerar APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Chave de assinatura
+        run: |
+          if [ -n "$KEYSTORE_PASS" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in painel.keystore.enc -out painel.keystore -pass env:KEYSTORE_PASS
+            echo "Chave fixa carregada"
+          else
+            echo "SEM KEYSTORE_PASS: usando chave de teste (nao atualiza por cima)"
+          fi
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - run: gradle assembleDebug --no-daemon
+      - run: cp app/build/outputs/apk/debug/app-debug.apk PainelHilux.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PainelHilux-apk
+          path: PainelHilux.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Painel Hilux 1.${{ github.run_number }}
+          files: PainelHilux.apk
+          make_latest: true

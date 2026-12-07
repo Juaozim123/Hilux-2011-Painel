@@ -1,0 +1,387 @@
+package com.nobreeng.painelhilux
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.os.Handler
+import android.os.Looper
+import android.util.LruCache
+import android.view.MotionEvent
+import android.view.View
+
+/** Fundo: montanhas e lago, desenhados uma vez (leve). */
+class BackdropView(ctx: Context) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val sx = w / 1280f
+        val sy = h / 720f
+
+        val far = Path()
+        far.moveTo(0f, 360f * sy)
+        far.quadTo(180f * sx, 270f * sy, 400f * sx, 340f * sy)
+        far.quadTo(600f * sx, 380f * sy, 800f * sx, 320f * sy)
+        far.quadTo(1040f * sx, 260f * sy, w, 300f * sy)
+        far.lineTo(w, h)
+        far.lineTo(0f, h)
+        far.close()
+        p.color = Color.parseColor("#B5C1DB")
+        c.drawPath(far, p)
+
+        val mid = Path()
+        mid.moveTo(0f, 420f * sy)
+        mid.quadTo(250f * sx, 340f * sy, 520f * sx, 405f * sy)
+        mid.quadTo(760f * sx, 450f * sy, 1000f * sx, 385f * sy)
+        mid.quadTo(1140f * sx, 360f * sy, w, 395f * sy)
+        mid.lineTo(w, h)
+        mid.lineTo(0f, h)
+        mid.close()
+        p.color = Color.parseColor("#9FADCA")
+        c.drawPath(mid, p)
+
+        p.shader = LinearGradient(
+            0f, 440f * sy, 0f, h,
+            Color.parseColor("#CBD5E8"), Color.parseColor("#EAEEF7"),
+            Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 440f * sy, w, h, p)
+        p.shader = null
+    }
+}
+
+/** Cartão do mapa: desenho simples. O toque abre o Google Maps. */
+class MapCardView(ctx: Context) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var carBmp: Bitmap? = null
+    var lightsOn = false
+        set(v) { field = v; invalidate() }
+
+    override fun onDraw(c: Canvas) {
+        val sx = width / 680f
+        val sy = height / 340f
+        c.drawColor(Color.parseColor("#E9EEF0"))
+
+        p.style = Paint.Style.FILL
+        p.color = Color.parseColor("#CFE6D0")
+        c.drawRoundRect(40 * sx, 30 * sy, 160 * sx, 100 * sy, 10 * sx, 10 * sx, p)
+        c.drawRoundRect(480 * sx, 200 * sy, 630 * sx, 290 * sy, 10 * sx, 10 * sx, p)
+        p.color = Color.parseColor("#BCD7F0")
+        c.drawRoundRect(330 * sx, 20 * sy, 420 * sx, 70 * sy, 10 * sx, 10 * sx, p)
+
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.color = Color.WHITE
+        p.strokeWidth = 14 * sx
+        val w = width.toFloat()
+        val h = height.toFloat()
+        c.drawLine(0f, 110 * sy, w, 110 * sy, p)
+        c.drawLine(0f, 230 * sy, w, 230 * sy, p)
+        c.drawLine(150 * sx, 0f, 150 * sx, h, p)
+        c.drawLine(340 * sx, 0f, 340 * sx, h, p)
+        c.drawLine(540 * sx, 0f, 540 * sx, h, p)
+        p.strokeWidth = 7 * sx
+        c.drawLine(0f, 170 * sy, w, 170 * sy, p)
+        c.drawLine(240 * sx, 0f, 240 * sx, h, p)
+        c.drawLine(440 * sx, 0f, 440 * sx, h, p)
+
+        val route = Path()
+        route.moveTo(20 * sx, 300 * sy)
+        route.lineTo(20 * sx, 230 * sy)
+        route.lineTo(340 * sx, 230 * sy)
+        route.lineTo(340 * sx, 170 * sy)
+        route.lineTo(440 * sx, 170 * sy)
+        route.lineTo(440 * sx, 110 * sy)
+        route.lineTo(540 * sx, 110 * sy)
+        p.color = Color.parseColor("#2F6FC0")
+        p.strokeWidth = 9 * sx
+        p.strokeJoin = Paint.Join.ROUND
+        c.drawPath(route, p)
+
+        p.style = Paint.Style.FILL
+        p.color = Color.parseColor("#332F6FC0")
+        c.drawCircle(340 * sx, 170 * sy, 26 * sx, p)
+        if (lightsOn) {
+            val beam = Path()
+            beam.moveTo(331 * sx, 146 * sy); beam.lineTo(312 * sx, 66 * sy)
+            beam.quadTo(340 * sx, 52 * sy, 368 * sx, 66 * sy); beam.lineTo(349 * sx, 146 * sy); beam.close()
+            p.style = Paint.Style.FILL
+            p.shader = LinearGradient(0f, 146 * sy, 0f, 56 * sy, Color.parseColor("#D9FFE680"), Color.parseColor("#00FFE680"), android.graphics.Shader.TileMode.CLAMP)
+            c.drawPath(beam, p)
+            p.shader = null
+        }
+        val car = carBmp ?: try {
+            context.assets.open("car_top.webp").use { BitmapFactory.decodeStream(it) }.also { carBmp = it }
+        } catch (e: Exception) { null }
+        if (car != null) {
+            val hh = 46 * sy
+            val ww = hh * car.width / car.height
+            val dst = RectF(340 * sx - ww / 2, 170 * sy - hh / 2, 340 * sx + ww / 2, 170 * sy + hh / 2)
+            c.drawBitmap(car, null, dst, p)
+        } else {
+            val arrow = Path()
+            arrow.moveTo(340 * sx, 154 * sy)
+            arrow.lineTo(353 * sx, 180 * sy)
+            arrow.lineTo(340 * sx, 174 * sy)
+            arrow.lineTo(327 * sx, 180 * sy)
+            arrow.close()
+            p.color = Color.parseColor("#2F6FC0")
+            c.drawPath(arrow, p)
+        }
+    }
+}
+
+/**
+ * Hilux. Se houver imagens em assets/truck (frame_00.webp, frame_01.webp...),
+ * gira ao arrastar o dedo e devagar sozinha. Sem imagens, mostra um desenho simples.
+ * Só decodifica o quadro que está na tela (poucos MB de memória).
+ */
+class TruckView(ctx: Context) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cache = LruCache<Int, Bitmap>(6)
+    private var names: List<String> = emptyList()
+    private var angle = 20f
+    private var lastX = 0f
+    private var lastTouch = 0L
+    private val dst = Rect()
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val AUTO_GIRAR = false
+
+    // ---- luzes (faróis, milha, lanternas) ----
+    var lightsOn = false
+        set(v) { field = v; invalidate(); onLightsChanged?.invoke(v) }
+    var onLightsChanged: ((Boolean) -> Unit)? = null
+    private var lamps: org.json.JSONArray? = null
+    private var longPress = false
+    private var downX = 0f
+    private val longRun = Runnable { longPress = true; lightsOn = !lightsOn }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (AUTO_GIRAR && names.isNotEmpty() && System.currentTimeMillis() - lastTouch > 2500) {
+                angle = (angle + 3f) % 360f
+                invalidate()
+            }
+            handler.postDelayed(this, 120)
+        }
+    }
+
+    init {
+        try {
+            val list = context.assets.list("truck")
+            if (list != null) {
+                names = list.filter { it.endsWith(".webp") || it.endsWith(".png") }.sorted()
+            }
+        } catch (e: Exception) {
+            names = emptyList()
+        }
+        try {
+            val s = context.assets.open("lamps.json").bufferedReader().use { it.readText() }
+            lamps = org.json.JSONArray(s)
+        } catch (e: Exception) {
+            lamps = null
+        }
+    }
+
+    fun hasFrames(): Boolean = names.isNotEmpty()
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        handler.post(tick)
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(tick)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (names.isEmpty()) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                lastX = e.x
+                downX = e.x
+                longPress = false
+                handler.postDelayed(longRun, 800)
+                lastTouch = System.currentTimeMillis()
+                parent.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (Math.abs(e.x - downX) > 12f) handler.removeCallbacks(longRun)
+                angle -= (e.x - lastX) * 0.5f
+                angle = ((angle % 360f) + 360f) % 360f
+                lastX = e.x
+                lastTouch = System.currentTimeMillis()
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(longRun)
+                lastTouch = System.currentTimeMillis()
+                return true
+            }
+        }
+        return super.onTouchEvent(e)
+    }
+
+    private fun pt(a: org.json.JSONArray, k: Int): FloatArray {
+        val p = a.getJSONArray(k)
+        return floatArrayOf(p.getDouble(0).toFloat() * width, p.getDouble(1).toFloat() * height, p.getDouble(2).toFloat())
+    }
+
+    private fun drawBeams(c: Canvas, fr: org.json.JSONObject) {
+        val h = fr.optJSONArray("h") ?: return
+        val t = fr.optJSONArray("t") ?: return
+        val hv = (h.getJSONArray(0).getDouble(2) + h.getJSONArray(1).getDouble(2)) / 2
+        val tv = (t.getJSONArray(0).getDouble(2) + t.getJSONArray(1).getDouble(2)) / 2
+        val fx = ((h.getJSONArray(0).getDouble(0) + h.getJSONArray(1).getDouble(0)) / 2 -
+            (t.getJSONArray(0).getDouble(0) + t.getJSONArray(1).getDouble(0)) / 2).toFloat() * width
+        val dirx = fx / (Math.abs(fx) + 40f)
+        val k = width / 740f
+        paint.style = Paint.Style.FILL
+        for (n in 0 until h.length()) {
+            val p = pt(h, n)
+            val room = (if (dirx > 0) width - p[0] else p[0]) - 12f
+            val len = Math.max(40f, Math.min(380f * k, room * 0.9f))
+            val dx = dirx * len
+            val dy = ((hv - tv).toFloat() * 45f + 16f) * k * (len / (380f * k))
+            val path = Path()
+            path.moveTo(p[0], p[1] - 7 * k)
+            path.quadTo(p[0] + dx * .6f, p[1] + dy - 30 * k, p[0] + dx * .92f, p[1] + dy - 52 * k)
+            path.lineTo(p[0] + dx * .92f, p[1] + dy + 52 * k)
+            path.quadTo(p[0] + dx * .6f, p[1] + dy + 30 * k, p[0], p[1] + 7 * k)
+            path.close()
+            paint.shader = LinearGradient(p[0], p[1], p[0] + dx, p[1] + dy,
+                intArrayOf(Color.argb(242, 255, 240, 170), Color.argb(128, 255, 238, 165), Color.argb(36, 255, 236, 160), Color.argb(0, 255, 236, 160)),
+                floatArrayOf(0f, .45f, .8f, 1f), Shader.TileMode.CLAMP)
+            paint.alpha = (255 * (0.25f + 0.75f * p[2])).toInt()
+            c.drawPath(path, paint)
+            paint.shader = null
+            paint.alpha = 255
+        }
+        val f = fr.optJSONArray("f") ?: return
+        for (n in 0 until f.length()) {
+            val p = pt(f, n)
+            val len = Math.max(30f, Math.min(200f * k, ((if (dirx > 0) width - p[0] else p[0]) - 12f) * 0.9f))
+            val dx = dirx * len
+            val dy = 22f * k * (len / (200f * k))
+            val path = Path()
+            path.moveTo(p[0], p[1] - 5 * k); path.lineTo(p[0] + dx * .92f, p[1] + dy - 38 * k)
+            path.lineTo(p[0] + dx * .92f, p[1] + dy + 38 * k); path.lineTo(p[0], p[1] + 5 * k); path.close()
+            paint.shader = LinearGradient(p[0], p[1], p[0] + dx, p[1] + dy,
+                intArrayOf(Color.argb(204, 255, 250, 215), Color.argb(76, 255, 248, 200), Color.argb(0, 255, 248, 200)),
+                floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            paint.alpha = (255 * (0.25f + 0.75f * p[2])).toInt()
+            c.drawPath(path, paint)
+            paint.shader = null
+            paint.alpha = 255
+        }
+    }
+
+    private fun glow(c: Canvas, x: Float, y: Float, r: Float, rgb: Int, a: Float) {
+        if (a <= 0.02f) return
+        paint.style = Paint.Style.FILL
+        paint.shader = android.graphics.RadialGradient(x, y, r,
+            Color.argb((255 * Math.min(1f, a)).toInt(), Color.red(rgb), Color.green(rgb), Color.blue(rgb)),
+            Color.argb(0, Color.red(rgb), Color.green(rgb), Color.blue(rgb)), Shader.TileMode.CLAMP)
+        c.drawCircle(x, y, r, paint)
+        paint.shader = null
+    }
+
+    private fun drawGlows(c: Canvas, fr: org.json.JSONObject) {
+        val k = width / 740f
+        fr.optJSONArray("h")?.let { a -> for (n in 0 until a.length()) { val p = pt(a, n); glow(c, p[0], p[1], 52 * k, Color.rgb(255, 248, 215), p[2]) } }
+        fr.optJSONArray("f")?.let { a -> for (n in 0 until a.length()) { val p = pt(a, n); glow(c, p[0], p[1], 30 * k, Color.rgb(255, 252, 230), p[2]) } }
+        fr.optJSONArray("t")?.let { a -> for (n in 0 until a.length()) { val p = pt(a, n); glow(c, p[0], p[1], 28 * k, Color.rgb(255, 40, 50), 0.85f * p[2]) } }
+    }
+
+    private fun frame(i: Int): Bitmap? {
+        val cached = cache.get(i)
+        if (cached != null) return cached
+        return try {
+            val bmp = context.assets.open("truck/" + names[i]).use { BitmapFactory.decodeStream(it) }
+            if (bmp != null) cache.put(i, bmp)
+            bmp
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (names.isNotEmpty()) {
+            var i = ((angle / 360f) * names.size).toInt()
+            if (i < 0) i = 0
+            if (i > names.size - 1) i = names.size - 1
+            val bmp = frame(i)
+            if (bmp != null) {
+                dst.set(0, 0, width, height)
+                val fr = if (lightsOn) lamps?.optJSONObject(i) else null
+                if (fr != null) drawBeams(c, fr)
+                c.drawBitmap(bmp, null, dst, paint)
+                if (fr != null) drawGlows(c, fr)
+                return
+            }
+        }
+        drawPlaceholder(c)
+    }
+
+    private fun drawPlaceholder(c: Canvas) {
+        val sc = minOf(width / 900f, height / 400f)
+        c.save()
+        c.translate((width - 900 * sc) / 2f, (height - 400 * sc) / 2f)
+        c.scale(sc, sc)
+        paint.style = Paint.Style.FILL
+
+        paint.color = Color.parseColor("#33000000")
+        c.drawOval(RectF(120f, 300f, 780f, 348f), paint)
+
+        val body = Path()
+        body.moveTo(150f, 285f)
+        body.lineTo(150f, 210f)
+        body.lineTo(360f, 210f)
+        body.lineTo(365f, 195f)
+        body.lineTo(385f, 120f)
+        body.lineTo(520f, 118f)
+        body.lineTo(610f, 200f)
+        body.lineTo(730f, 215f)
+        body.lineTo(760f, 245f)
+        body.lineTo(760f, 285f)
+        body.close()
+        paint.color = Color.parseColor("#0A0A0C")
+        c.drawPath(body, paint)
+
+        val glass = Path()
+        glass.moveTo(398f, 195f)
+        glass.lineTo(405f, 135f)
+        glass.lineTo(512f, 133f)
+        glass.lineTo(585f, 195f)
+        glass.close()
+        paint.color = Color.parseColor("#2A3A4E")
+        c.drawPath(glass, paint)
+
+        for (x in floatArrayOf(255f, 645f)) {
+            paint.color = Color.parseColor("#0C0C0D")
+            c.drawCircle(x, 292f, 50f, paint)
+            paint.color = Color.parseColor("#8D949C")
+            c.drawCircle(x, 292f, 28f, paint)
+            paint.color = Color.parseColor("#050506")
+            c.drawCircle(x, 292f, 10f, paint)
+        }
+        paint.color = Color.parseColor("#DFF1FF")
+        c.drawRect(748f, 222f, 762f, 240f, paint)
+        paint.color = Color.parseColor("#C4161C")
+        c.drawRect(148f, 232f, 156f, 256f, paint)
+        c.restore()
+    }
+}
