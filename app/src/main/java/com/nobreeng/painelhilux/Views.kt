@@ -143,6 +143,9 @@ class MapCardView(ctx: Context) : View(ctx) {
             val hh = 46 * sy
             val ww = hh * car.width / car.height
             val dst = RectF(340 * sx - ww / 2, 170 * sy - hh / 2, 340 * sx + ww / 2, 170 * sy + hh / 2)
+            p.shader = null
+            p.color = Color.WHITE
+            p.alpha = 255
             c.drawBitmap(car, null, dst, p)
         } else {
             val arrow = Path()
