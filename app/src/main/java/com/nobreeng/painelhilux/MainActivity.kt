@@ -75,10 +75,11 @@ class MainActivity : Activity() {
     private var netBusy = false
     private val locListener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
+            speedTv.text = (l.speed * 3.6f).toInt().toString()
             mapCar?.update(true, l.speed * 3.6f, if (l.hasBearing()) l.bearing else (mapCar?.bearing ?: 0f))
         }
         override fun onProviderEnabled(provider: String) {}
-        override fun onProviderDisabled(provider: String) { mapCar?.update(false, 0f, 0f) }
+        override fun onProviderDisabled(provider: String) { mapCar?.update(false, 0f, 0f); speedTv.text = "0" }
         @Deprecated("Deprecated in Java")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
     }
@@ -112,14 +113,13 @@ class MainActivity : Activity() {
         root = FrameLayout(this)
         root.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#C3CEE8"), Color.parseColor("#EEF1F7"))
+            intArrayOf(Color.parseColor("#E4EAF3"), Color.parseColor("#EDF1F7"))
         )
-        root.addView(BackdropView(this), FrameLayout.LayoutParams(MATCH, MATCH))
         buildHome()
         buildDrawer()
         buildSettingsScreen()
         val shell = FrameLayout(this)
-        shell.setBackgroundColor(Color.parseColor("#C3CEE8"))
+        shell.setBackgroundColor(Color.parseColor("#E4EAF3"))
         shell.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
         val navH = d(NAV)
         root.pivotX = dm.widthPixels / 2f
@@ -389,22 +389,24 @@ class MainActivity : Activity() {
             p.leftMargin = d(l); p.topMargin = d(t); p.width = d(w); p.height = d(h)
             view.layoutParams = p
         }
+        val show = if (v) View.GONE else View.VISIBLE
         if (v) {
-            place(mapCard, 40, 356, 644, 340)
-            place(musicCard, 702, 356, 270, 340)
-            place(appsCard, 990, 356, 250, 340)
-            truck.pivotX = truck.width / 2f
-            truck.pivotY = 0f
-            truck.animate().scaleX(0.62f).scaleY(0.62f).setDuration(220).start()
-            sideNet.visibility = View.INVISIBLE; sideAud.visibility = View.INVISIBLE; sideMic.visibility = View.INVISIBLE
+            place(mapCard, 24, 64, 860, 592)
+            place(heroCard, 900, 64, 356, 260)
+            place(truck, 908, 70, 340, 248)
+            place(cpPanel, 900, 64, 356, 260)
+            place(musicCard, 900, 340, 356, 316)
             volPanel.visibility = View.GONE
         } else {
-            place(mapCard, 40, 480, 470, 216)
-            place(musicCard, 528, 480, 380, 216)
-            place(appsCard, 926, 480, 314, 216)
-            truck.animate().scaleX(1f).scaleY(1f).setDuration(220).start()
-            sideNet.visibility = View.VISIBLE; sideAud.visibility = View.VISIBLE; sideMic.visibility = View.VISIBLE
+            place(mapCard, 24, 64, 400, 380)
+            place(heroCard, 440, 64, 816, 380)
+            place(truck, 460, 74, 776, 360)
+            place(cpPanel, 440, 64, 816, 380)
+            place(musicCard, 336, 460, 296, 196)
         }
+        speedCard.visibility = show
+        motorCard.visibility = show
+        clockCard.visibility = show
         expBtn.text = if (v) "⤡ Recolher" else "⤢ Expandir"
     }
 
@@ -453,17 +455,40 @@ class MainActivity : Activity() {
 
     // ---------- tela inicial ----------
 
+    private lateinit var heroCard: FrameLayout
+    private lateinit var speedCard: FrameLayout
+    private lateinit var motorCard: LinearLayout
+    private lateinit var clockCard: LinearLayout
+    private lateinit var speedTv: TextView
+
+    private fun clockText(fmt: String, size: Int, color: Int, bold: Boolean): android.widget.TextClock {
+        val c = android.widget.TextClock(this)
+        c.format24Hour = fmt
+        c.format12Hour = fmt
+        c.timeZone = "America/Fortaleza"
+        c.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(size).toFloat())
+        c.setTextColor(color)
+        if (bold) c.setTypeface(c.typeface, Typeface.BOLD)
+        return c
+    }
+
     private fun buildHome() {
-        // Hilux
+        // faixa de cima: data (estilo DuDu)
+        root.addView(clockText("yyyy-MM-dd  EEEE", 20, SUB, false), lp(WRAP, WRAP, d(28), d(16)))
+
+        // cartão grande da direita: a Hilux
+        heroCard = FrameLayout(this)
+        heroCard.background = bg(Color.WHITE, 18)
+        root.addView(heroCard, lp(d(816), d(380), d(440), d(64)))
         truck = TruckView(this)
-        root.addView(truck, lp(d(900), d(400), d(190), d(70)))
+        root.addView(truck, lp(d(776), d(360), d(460), d(74)))
         truck.onLightsChanged = { on -> mapCar?.lightsOn = on }
 
         // Painel do CarPlay (aparece no modo CarPlay)
         cpPanel = LinearLayout(this)
         cpPanel.orientation = LinearLayout.VERTICAL
         cpPanel.gravity = Gravity.CENTER
-        cpPanel.background = bg(Color.parseColor("#1C2433"), 30)
+        cpPanel.background = bg(Color.parseColor("#1C2433"), 18)
         cpPanel.visibility = View.GONE
         cpPanel.addView(text("Apple CarPlay", 38, Color.WHITE, true))
         cpPanel.addView(text("Conexão pelo ZLink", 22, Color.parseColor("#9FB0C8")))
@@ -474,17 +499,17 @@ class MainActivity : Activity() {
         val bp = LinearLayout.LayoutParams(WRAP, WRAP)
         bp.topMargin = d(24)
         cpPanel.addView(cpBtn, bp)
-        root.addView(cpPanel, lp(d(900), d(370), d(190), d(84)))
+        root.addView(cpPanel, lp(d(816), d(380), d(440), d(64)))
 
-        // Chave Multimídia | CarPlay
+        // Chave Multimídia | CarPlay, na faixa de cima
         val seg = LinearLayout(this)
-        seg.orientation = LinearLayout.VERTICAL
-        seg.background = bg(Color.parseColor("#C7FFFFFF"), 26)
+        seg.orientation = LinearLayout.HORIZONTAL
+        seg.background = bg(Color.parseColor("#E3E9F3"), 22)
         seg.setPadding(d(4), d(4), d(4), d(4))
-        segM = text("Multimídia", 21, Color.WHITE)
-        segC = text("CarPlay", 21, Color.WHITE)
-        segM.setPadding(d(18), d(10), d(18), d(10))
-        segC.setPadding(d(18), d(10), d(18), d(10))
+        segM = text("Multimídia", 19, Color.WHITE)
+        segC = text("CarPlay", 19, Color.WHITE)
+        segM.setPadding(d(20), d(6), d(20), d(6))
+        segC.setPadding(d(20), d(6), d(20), d(6))
         segM.gravity = Gravity.CENTER
         segC.gravity = Gravity.CENTER
         segM.setOnClickListener { setMode(false) }
@@ -494,28 +519,56 @@ class MainActivity : Activity() {
         }
         seg.addView(segM)
         seg.addView(segC)
-        root.addView(seg, lp(WRAP, WRAP, d(28), d(112)))
+        root.addView(seg, lp(WRAP, WRAP, d(500), d(10)))
         setMode(false)
 
-        // Botões laterais (só ícone)
-        sideNet = sideButton(0, 76) { connectInternet() }
-        sideAud = sideButton(1, 184) { toggleVolPanel() }
-        sideMic = sideButton(2, 292) { toggleMic() }
+        // cartão de velocidade com os 3 atalhos (internet, som, microfone)
+        speedCard = FrameLayout(this)
+        speedCard.background = bg(Color.WHITE, 18)
+        root.addView(speedCard, lp(d(296), d(196), d(24), d(460)))
+        speedTv = text("0", 64, TEXT, true)
+        speedCard.addView(speedTv, lp(WRAP, WRAP, d(22), d(8)))
+        speedCard.addView(text("km/h", 18, SUB), lp(WRAP, WRAP, d(24), d(84)))
+        sideNet = sideButton(speedCard, 0, 20) { connectInternet() }
+        sideAud = sideButton(speedCard, 1, 110) { toggleVolPanel() }
+        sideMic = sideButton(speedCard, 2, 200) { toggleMic() }
         buildVolPanel()
 
         // Cartões
         buildMapCard()
         buildMusicCard()
         buildAppsCard()
+        appsCard.visibility = View.GONE
+
+        // motor / bateria (valores reais virão do OBD-II)
+        motorCard = LinearLayout(this)
+        motorCard.orientation = LinearLayout.VERTICAL
+        motorCard.background = bg(Color.WHITE, 18)
+        motorCard.setPadding(d(24), d(18), d(24), d(18))
+        motorCard.addView(text("Motor", 20, SUB))
+        motorCard.addView(text("— °C", 44, TEXT, true))
+        motorCard.addView(text("Bateria", 20, SUB))
+        motorCard.addView(text("— V", 34, TEXT, true))
+        root.addView(motorCard, lp(d(296), d(196), d(648), d(460)))
+
+        // hora e data
+        clockCard = LinearLayout(this)
+        clockCard.orientation = LinearLayout.VERTICAL
+        clockCard.gravity = Gravity.CENTER_VERTICAL
+        clockCard.background = bg(Color.WHITE, 18)
+        clockCard.setPadding(d(26), d(18), d(24), d(18))
+        clockCard.addView(clockText("HH:mm", 66, TEXT, true))
+        clockCard.addView(clockText("dd/MM/yyyy  EEE", 20, SUB, false))
+        root.addView(clockCard, lp(d(296), d(196), d(960), d(460)))
     }
 
-    private fun sideButton(kind: Int, top: Int, action: () -> Unit): SideIcon {
+    private fun sideButton(parent: FrameLayout, kind: Int, left: Int, action: () -> Unit): SideIcon {
         val b = FrameLayout(this)
-        b.background = bg(Color.parseColor("#BFFFFFFF"), 26)
+        b.background = bg(Color.parseColor("#EEF2F8"), 16)
         val ic = SideIcon(this, kind)
-        b.addView(ic, FrameLayout.LayoutParams(d(64), d(64), Gravity.CENTER))
+        b.addView(ic, FrameLayout.LayoutParams(d(46), d(46), Gravity.CENTER))
         b.setOnClickListener { action() }
-        root.addView(b, lp(d(92), d(92), d(1160), d(top)))
+        parent.addView(b, lp(d(76), d(64), d(left), d(116)))
         return ic
     }
 
@@ -575,7 +628,7 @@ class MainActivity : Activity() {
         card.setOnClickListener { setExpanded(!mapExpanded) }
         clipRound(card, 26)
         mapCard = card
-        root.addView(card, lp(d(470), d(216), d(40), d(480)))
+        root.addView(card, lp(d(400), d(380), d(24), d(64)))
     }
 
     private fun roundBtn(label: String, size: Int, primary: Boolean, action: () -> Unit): TextView {
@@ -608,7 +661,7 @@ class MainActivity : Activity() {
         card.addView(row, LinearLayout.LayoutParams(MATCH, 0, 1f))
         clipRound(card, 26)
         musicCard = card
-        root.addView(card, lp(d(380), d(216), d(528), d(480)))
+        root.addView(card, lp(d(296), d(196), d(336), d(460)))
     }
 
     private fun appTile(label: String, entry: AppEntry?, action: () -> Unit): View {
@@ -949,6 +1002,7 @@ class MainActivity : Activity() {
         refreshNavSlots()
 
         n.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        ib("▦", 54) { if (drawerOpen) closeDrawer() else openDrawer() }
         ib("✱", 54) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
         ib("≋", 54) { openSettings(Settings.ACTION_WIFI_SETTINGS) }
         ib("⚙", 54) { if (setOpen) closeSettingsScreen() else openSettingsScreen() }
