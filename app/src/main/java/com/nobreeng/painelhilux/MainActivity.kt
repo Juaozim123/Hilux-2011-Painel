@@ -951,6 +951,7 @@ class MainActivity : Activity() {
         n.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         ib("✱", 54) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
         ib("≋", 54) { openSettings(Settings.ACTION_WIFI_SETTINGS) }
+        ib("⚙", 54) { if (setOpen) closeSettingsScreen() else openSettingsScreen() }
         val clock = android.widget.TextClock(this)
         clock.format24Hour = "HH:mm"
         clock.format12Hour = "HH:mm"
