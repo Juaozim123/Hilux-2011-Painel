@@ -24,14 +24,16 @@ class RouteInfo(
  *  - rota: TomTom (com trânsito ao vivo, precisa de chave grátis) ou OSRM (sem trânsito)
  */
 object Route {
+    val err = StringBuilder()
     private fun get(url: String): String? {
+        val host = url.substringAfter("//").substringBefore("/").substringBefore(".").take(10)
         return try {
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 8000
             c.readTimeout = 12000
-            c.setRequestProperty("User-Agent", "PainelHilux/1.0")
-            if (c.responseCode != 200) null else c.inputStream.bufferedReader().readText()
-        } catch (e: Exception) { null }
+            c.setRequestProperty("User-Agent", "PainelHilux/1.0 (carro Hilux)")
+            if (c.responseCode != 200) { err.append(host + " HTTP " + c.responseCode + "; "); null } else c.inputStream.bufferedReader().readText()
+        } catch (e: Exception) { err.append(host + " " + e.javaClass.simpleName + "; "); null }
     }
 
     private fun nominatim(q: String, nearLat: Double, nearLon: Double, local: Boolean): DoubleArray? {
@@ -88,6 +90,7 @@ object Route {
     }
 
     fun route(from: DoubleArray, to: DoubleArray, tomtomKey: String): RouteInfo? {
+        err.setLength(0)
         if (tomtomKey.isNotEmpty()) {
             val r = tomtom(from, to, tomtomKey)
             if (r != null) return r

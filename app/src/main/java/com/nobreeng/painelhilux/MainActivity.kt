@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     private var osm: org.osmdroid.views.MapView? = null
     private var osmFixed = false
     private var mapZoom = 17.0
+    private var mapHeading = 0f
     private var zoomKmh = 0f
     private lateinit var drawer: FrameLayout
     private lateinit var cpPanel: LinearLayout
@@ -96,7 +97,15 @@ class MainActivity : Activity() {
         override fun onLocationChanged(l: Location) {
             lastLoc = l
             speedTv.text = (l.speed * 3.6f).toInt().toString()
-            mapCar?.update(true, l.speed * 3.6f, if (l.hasBearing()) l.bearing else (mapCar?.bearing ?: 0f))
+            // mapa gira conforme o rumo e o carro fica sempre apontando para cima
+            if (l.hasBearing() && l.speed * 3.6f > 4f) {
+                var diff = l.bearing - mapHeading
+                while (diff > 180) diff -= 360
+                while (diff < -180) diff += 360
+                if (Math.abs(diff) > 4f) mapHeading = (mapHeading + diff * 0.5f + 360f) % 360f
+            }
+            osm?.mapOrientation = -mapHeading
+            mapCar?.update(true, l.speed * 3.6f, 0f)
             osm?.let {
                 // zoom dinâmico: parado/devagar bem perto (vê as entradas de pista), rápido mais aberto
                 val kmh = l.speed * 3.6f
@@ -1000,7 +1009,7 @@ class MainActivity : Activity() {
                 var t = routeName + " · " + fmtMin(r.seconds) + " · " + km
                 if (r.withTraffic) {
                     if (r.delaySeconds >= 120) t += "  (+" + fmtMin(r.delaySeconds) + " de trânsito)" else t += "  trânsito livre"
-                } else t += if (r.approx) "  (distância aproximada)" else "  (sem trânsito)"
+                } else t += if (r.approx) "  (linha reta: " + Route.err.toString().take(70) + ")" else "  (sem trânsito)"
                 etaText.text = t
                 etaText.setTextColor(if (r.withTraffic && r.delaySeconds >= 300) Color.parseColor("#C62828") else TEXT)
             }
@@ -1686,6 +1695,9 @@ class MainActivity : Activity() {
                     sec("Idioma do sistema e do GPS"),
                     nav("Idioma do Android", "Escolha Português (Brasil)") {
                         try { startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Abra Ajustes > Sistema > Idioma") }
+                    },
+                    nav("Voz do Android (texto para fala)", "Idioma da voz") {
+                        try { startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Abra Ajustes > Sistema > Idiomas > Saída de texto para fala") }
                     },
                     nav("Voz do Google Maps", "Abrir o Maps") { (packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } ?: toast("Google Maps não encontrado")) }) },
                 SPage("Horário") { listOf(
