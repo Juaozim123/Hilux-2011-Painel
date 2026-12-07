@@ -564,6 +564,7 @@ class MainActivity : Activity() {
         if (v) {
             place(mapCard, 24, 64, 860, 592)
             routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(528); it.requestLayout() }
+            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(476); it.requestLayout() }
             place(heroCard, 900, 64, 356, 260)
             place(truck, 908, 70, 340, 248)
             place(cpPanel, 900, 64, 356, 260)
@@ -572,6 +573,7 @@ class MainActivity : Activity() {
         } else {
             place(mapCard, 24, 64, 400, 380)
             routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(316); it.requestLayout() }
+            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(264); it.requestLayout() }
             place(heroCard, 440, 64, 816, 380)
             place(truck, 460, 74, 776, 360)
             place(cpPanel, 440, 64, 816, 380)
@@ -841,11 +843,12 @@ class MainActivity : Activity() {
             c.background = bg(Color.parseColor("#F2FFFFFF"), 18)
             c.setPadding(d(16), d(9), d(16), d(9))
             c.setOnClickListener {
-                if (key == null) askDestination("Para onde vamos?", "") { go(it) }
+                val nome = label.drop(2).trim()
+                if (key == null) askDestination("Para onde vamos?", "") { showRoute("Destino", it) }
                 else {
                     val saved = prefs.getString(key, "") ?: ""
-                    if (saved.isEmpty()) askDestination("Endereço de " + label.drop(2).trim(), "") { a -> prefs.edit().putString(key, a).apply(); go(a) }
-                    else go(saved)
+                    if (saved.isEmpty()) askDestination("Endereço de " + nome, "") { a -> prefs.edit().putString(key, a).apply(); showRoute(nome, a) }
+                    else showRoute(nome, saved)
                 }
             }
             if (key != null) c.setOnLongClickListener {
@@ -863,6 +866,28 @@ class MainActivity : Activity() {
         routeBar = routes
         card.addView(routes, lp(MATCH, WRAP, 0, d(380) - d(64)))
 
+        // faixa com tempo estimado, trânsito e botões Navegar / limpar
+        val eta = LinearLayout(this)
+        eta.gravity = Gravity.CENTER_VERTICAL
+        eta.background = bg(Color.parseColor("#F2FFFFFF"), 18)
+        eta.setPadding(d(14), d(6), d(8), d(6))
+        etaText = text("", 18, TEXT, true)
+        eta.addView(etaText)
+        val nav = text("Navegar", 16, Color.WHITE, true)
+        nav.background = bg(ACCENT, 14)
+        nav.setPadding(d(12), d(5), d(12), d(5))
+        nav.setOnClickListener { if (routeDest.isNotEmpty()) go(routeDest) }
+        val np = LinearLayout.LayoutParams(WRAP, WRAP)
+        np.leftMargin = d(10)
+        eta.addView(nav, np)
+        val x = text("✕", 20, SUB, true)
+        x.setPadding(d(12), d(2), d(8), d(2))
+        x.setOnClickListener { clearRoute() }
+        eta.addView(x)
+        eta.visibility = View.GONE
+        etaBar = eta
+        card.addView(eta, lp(WRAP, WRAP, d(12), d(380) - d(64) - d(52)))
+
         card.setOnClickListener { setExpanded(!mapExpanded) }
         clipRound(card, 26)
         mapCard = card
@@ -870,6 +895,97 @@ class MainActivity : Activity() {
     }
 
     private var routeBar: LinearLayout? = null
+    private var etaBar: LinearLayout? = null
+    private lateinit var etaText: TextView
+    private var routeDest = ""
+    private var routeName = ""
+    private val routeLines = ArrayList<org.osmdroid.views.overlay.Polyline>()
+    private val routeTick = object : Runnable {
+        override fun run() {
+            if (routeDest.isNotEmpty()) { fetchRoute(false); ui.postDelayed(this, 150000) }
+        }
+    }
+
+    private fun clearRoute() {
+        routeDest = ""
+        ui.removeCallbacks(routeTick)
+        etaBar?.visibility = View.GONE
+        osm?.let { mv -> for (l in routeLines) mv.overlays.remove(l); mv.invalidate() }
+        routeLines.clear()
+        osm?.controller?.setZoom(17.0)
+    }
+
+    private fun showRoute(name: String, dest: String) {
+        routeName = name
+        routeDest = dest
+        etaBar?.visibility = View.VISIBLE
+        etaText.text = "Calculando rota…"
+        ui.removeCallbacks(routeTick)
+        ui.postDelayed(routeTick, 150000)
+        fetchRoute(true)
+    }
+
+    private fun fmtMin(sec: Int): String {
+        val m = (sec + 30) / 60
+        return if (m < 60) "$m min" else (m / 60).toString() + " h " + (m % 60) + " min"
+    }
+
+    private fun fetchRoute(first: Boolean) {
+        val l = lastLoc
+        val dest = routeDest
+        if (l == null) { etaText.text = "Sem sinal de GPS"; return }
+        val key = prefs.getString("tomtom_key", "") ?: ""
+        Thread {
+            val to = Route.geocode(dest, l.latitude, l.longitude)
+            val r = if (to == null) null else Route.route(doubleArrayOf(l.latitude, l.longitude), to, key)
+            ui.post {
+                if (dest != routeDest) return@post
+                if (to == null) { etaText.text = "Endereço não encontrado"; return@post }
+                if (r == null) { etaText.text = "Sem internet para a rota"; return@post }
+                drawRoute(r, l)
+                val km = String.format(java.util.Locale("pt", "BR"), "%.1f km", r.meters / 1000.0)
+                var t = routeName + " · " + fmtMin(r.seconds) + " · " + km
+                if (r.withTraffic) {
+                    if (r.delaySeconds >= 120) t += "  (+" + fmtMin(r.delaySeconds) + " de trânsito)" else t += "  trânsito livre"
+                } else t += "  (sem trânsito)"
+                etaText.text = t
+                etaText.setTextColor(if (r.withTraffic && r.delaySeconds >= 300) Color.parseColor("#C62828") else TEXT)
+            }
+        }.start()
+    }
+
+    private fun drawRoute(r: RouteInfo, me: Location) {
+        val mv = osm ?: return
+        for (x in routeLines) mv.overlays.remove(x)
+        routeLines.clear()
+        fun line(from: Int, to: Int, col: Int, w: Float) {
+            val pl = org.osmdroid.views.overlay.Polyline(mv)
+            val pts = ArrayList<org.osmdroid.util.GeoPoint>()
+            for (i in from..minOf(to, r.points.size - 1)) pts.add(org.osmdroid.util.GeoPoint(r.points[i][0], r.points[i][1]))
+            pl.setPoints(pts)
+            pl.outlinePaint.color = col
+            pl.outlinePaint.strokeWidth = w
+            pl.outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+            mv.overlays.add(0, pl)
+            routeLines.add(pl)
+        }
+        line(0, r.points.size - 1, Color.parseColor("#2F6FC0"), d(9).toFloat())
+        for (sg in r.segs) line(sg.from, sg.to, when (sg.level) { 3 -> Color.parseColor("#D93A3A"); 2 -> Color.parseColor("#F07B1C"); else -> Color.parseColor("#E8A317") }, d(9).toFloat())
+        // mantém o carro no centro e enquadra a rota inteira
+        var dLat = 0.0005
+        var dLon = 0.0005
+        for (p in r.points) {
+            dLat = maxOf(dLat, Math.abs(p[0] - me.latitude))
+            dLon = maxOf(dLon, Math.abs(p[1] - me.longitude))
+        }
+        try {
+            mv.post {
+                mv.zoomToBoundingBox(org.osmdroid.util.BoundingBox(me.latitude + dLat * 1.25, me.longitude + dLon * 1.25, me.latitude - dLat * 1.25, me.longitude - dLon * 1.25), false, d(30))
+                mv.controller.setCenter(org.osmdroid.util.GeoPoint(me.latitude, me.longitude))
+            }
+        } catch (e: Exception) { }
+        mv.invalidate()
+    }
 
     // abre a rota no Google Maps (mostra o trânsito em tempo real)
     private fun go(dest: String) {
@@ -1584,6 +1700,15 @@ class MainActivity : Activity() {
                     nav("Foto de fundo", if (prefs.getBoolean("bgphoto", false)) "Em uso" else "Escolher foto") { pickPhoto() },
                     nav("Remover foto de fundo", "") { prefs.edit().putBoolean("bgphoto", false).apply(); applyBackground(); renderSettings() },
                     soon("Fundo por terreno (câmera)")) },
+                SPage("Mapa") { listOf(
+                    sec("Rota e trânsito na tela inicial"),
+                    nav("Chave TomTom (trânsito ao vivo)", if ((prefs.getString("tomtom_key", "") ?: "").isNotEmpty()) "Configurada" else "Não configurada") {
+                        askDestination("Cole a chave TomTom", prefs.getString("tomtom_key", "") ?: "") { k -> prefs.edit().putString("tomtom_key", k.trim()).apply(); renderSettings() }
+                    },
+                    nav("Como conseguir a chave (grátis)", "developer.tomtom.com") {
+                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://developer.tomtom.com/user/register")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Abra developer.tomtom.com") }
+                    },
+                    nav("Limpar a rota da tela inicial", "") { clearRoute() }) },
                 SPage("Barra de status") { listOf(
                     sec("Barra de status"),
                     tog("Mostrar data no topo", "showdate", true)) },
