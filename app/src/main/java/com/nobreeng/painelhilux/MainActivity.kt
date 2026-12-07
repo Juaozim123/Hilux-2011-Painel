@@ -160,7 +160,7 @@ class MainActivity : Activity() {
         nightOverlay.setBackgroundColor(Color.BLACK)
         nightOverlay.alpha = 0f
         nightOverlay.isClickable = false
-        shell.addView(nightOverlay, 1, FrameLayout.LayoutParams(MATCH, MATCH))
+        shell.addView(nightOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(shell)
         applyDayNight()
         applyBackground()
