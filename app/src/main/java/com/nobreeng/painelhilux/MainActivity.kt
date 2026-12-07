@@ -996,7 +996,7 @@ class MainActivity : Activity() {
                 var t = routeName + " · " + fmtMin(r.seconds) + " · " + km
                 if (r.withTraffic) {
                     if (r.delaySeconds >= 120) t += "  (+" + fmtMin(r.delaySeconds) + " de trânsito)" else t += "  trânsito livre"
-                } else t += "  (sem trânsito)"
+                } else t += if (r.approx) "  (distância aproximada)" else "  (sem trânsito)"
                 etaText.text = t
                 etaText.setTextColor(if (r.withTraffic && r.delaySeconds >= 300) Color.parseColor("#C62828") else TEXT)
             }

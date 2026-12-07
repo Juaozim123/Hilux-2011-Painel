@@ -14,7 +14,8 @@ class RouteInfo(
     val delaySeconds: Int,           // atraso por trânsito (0 se não souber)
     val meters: Int,
     val segs: List<Seg>,
-    val withTraffic: Boolean
+    val withTraffic: Boolean,
+    val approx: Boolean = false
 )
 
 /**
@@ -91,11 +92,22 @@ object Route {
             val r = tomtom(from, to, tomtomKey)
             if (r != null) return r
         }
-        return osrm(from, to)
+        osrm("https://router.project-osrm.org/route/v1/driving/", from, to)?.let { return it }
+        osrm("https://routing.openstreetmap.de/routed-car/route/v1/driving/", from, to)?.let { return it }
+        return osrm("https://routing.openstreetmap.de/routed-car/route/v1/driving/", from, to) ?: straight(from, to)
     }
 
-    private fun osrm(from: DoubleArray, to: DoubleArray): RouteInfo? {
-        val u = "https://router.project-osrm.org/route/v1/driving/" + from[1] + "," + from[0] + ";" + to[1] + "," + to[0] +
+    /** Último recurso: linha reta com tempo estimado a 40 km/h, só para mostrar o destino no mapa. */
+    private fun straight(from: DoubleArray, to: DoubleArray): RouteInfo {
+        val dLat = Math.toRadians(to[0] - from[0])
+        val dLon = Math.toRadians(to[1] - from[1])
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(Math.toRadians(from[0])) * Math.cos(Math.toRadians(to[0])) * Math.sin(dLon / 2) * Math.sin(dLon / 2)
+        val m = (6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.3).toInt()
+        return RouteInfo(listOf(from, to), (m / 11.1).toInt(), 0, m, emptyList(), false, true)
+    }
+
+    private fun osrm(base: String, from: DoubleArray, to: DoubleArray): RouteInfo? {
+        val u = base + from[1] + "," + from[0] + ";" + to[1] + "," + to[0] +
             "?overview=full&geometries=geojson"
         val body = get(u) ?: return null
         return try {
