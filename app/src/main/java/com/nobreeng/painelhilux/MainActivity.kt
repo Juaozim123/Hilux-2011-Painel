@@ -690,6 +690,15 @@ class MainActivity : Activity() {
     private lateinit var clockCard: LinearLayout
     private lateinit var speedTv: TextView
 
+    // datas e textos do Painel sempre em português do Brasil, mesmo com o sistema em inglês
+    override fun attachBaseContext(base: Context) {
+        val loc = java.util.Locale("pt", "BR")
+        java.util.Locale.setDefault(loc)
+        val cfg = android.content.res.Configuration(base.resources.configuration)
+        cfg.setLocale(loc)
+        super.attachBaseContext(base.createConfigurationContext(cfg))
+    }
+
     private fun clockText(fmt: String, size: Int, color: Int, bold: Boolean): android.widget.TextClock {
         val c = android.widget.TextClock(this)
         c.format24Hour = fmt
@@ -1682,6 +1691,12 @@ class MainActivity : Activity() {
         fun open(vararg w: String) = { AppUtils.launch(this, AppUtils.find(apps, *w)) }
         return listOf(
             SCat("Sistema", 1, listOf(
+                SPage("Idioma") { listOf(
+                    sec("Idioma do sistema e do GPS"),
+                    nav("Idioma do Android", "Escolha Português (Brasil)") {
+                        try { startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Abra Ajustes > Sistema > Idioma") }
+                    },
+                    nav("Voz do Google Maps", "Abrir o Maps") { (packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } ?: toast("Google Maps não encontrado")) }) },
                 SPage("Horário") { listOf(
                     sec("Horário"),
                     nav("Fuso horário", "Fortaleza (UTC-3)") { fixTimeZone(true) },
