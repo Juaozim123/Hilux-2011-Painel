@@ -78,6 +78,8 @@ class MainActivity : Activity() {
     private lateinit var musicTitle: TextView
     private lateinit var musicArtist: TextView
     private lateinit var musicLyric: TextView
+    private lateinit var musicText: LinearLayout
+    private lateinit var musicRow: LinearLayout
     private var lyricLines: List<Lyrics.Line> = emptyList()
     private var lastTrack = ""
     private var ctrl: MediaController? = null
@@ -577,13 +579,50 @@ class MainActivity : Activity() {
             place(heroCard, 440, 64, 816, 380)
             place(truck, 460, 74, 776, 360)
             place(cpPanel, 440, 64, 816, 380)
-            place(musicCard, 336, 460, 296, 196)
         }
         applyCards()
         expBtn.text = if (v) "⤡ Recolher" else "⤢ Expandir"
     }
 
-    private fun vis(key: String) = if (prefs.getBoolean(key, true)) View.VISIBLE else View.GONE
+    private fun vis(key: String, def: Boolean = true) = if (prefs.getBoolean(key, def)) View.VISIBLE else View.GONE
+
+    // Cartão de música: ocupa o espaço dos cartões escondidos (motor/relógio) e vira horizontal com letra grande
+    private fun layoutMusic() {
+        val p = musicCard.layoutParams as FrameLayout.LayoutParams
+        var w = 296
+        var wide = false
+        if (mapExpanded) { w = 356 }
+        else {
+            val motorOn = prefs.getBoolean("show_motor", false)
+            val clockOn = prefs.getBoolean("show_clock", false)
+            if (!motorOn) { w = 608; wide = true; if (!clockOn) w = 920 }
+            p.leftMargin = d(336); p.topMargin = d(460); p.height = d(196)
+        }
+        p.width = d(w)
+        musicCard.layoutParams = p
+        musicCard.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val tp = musicText.layoutParams as LinearLayout.LayoutParams
+        val bp = musicRow.layoutParams as LinearLayout.LayoutParams
+        if (wide) {
+            tp.width = 0; tp.height = MATCH; tp.weight = 1f
+            bp.width = WRAP; bp.height = MATCH; bp.weight = 0f
+            musicText.gravity = Gravity.CENTER_VERTICAL
+            musicTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(32).toFloat())
+            musicArtist.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(22).toFloat())
+            musicLyric.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(34).toFloat())
+            musicLyric.maxLines = 3
+        } else {
+            tp.width = MATCH; tp.height = WRAP; tp.weight = 0f
+            bp.width = MATCH; bp.height = 0; bp.weight = 1f
+            musicText.gravity = Gravity.TOP
+            musicTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(26).toFloat())
+            musicArtist.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(17).toFloat())
+            musicLyric.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(if (mapExpanded) 24 else 20).toFloat())
+            musicLyric.maxLines = if (mapExpanded) 4 else 2
+        }
+        musicText.layoutParams = tp
+        musicRow.layoutParams = bp
+    }
 
     private fun applyCards() {
         if (mapExpanded) {
@@ -593,10 +632,11 @@ class MainActivity : Activity() {
             musicCard.visibility = View.VISIBLE
         } else {
             speedCard.visibility = vis("show_speed")
-            motorCard.visibility = vis("show_motor")
-            clockCard.visibility = vis("show_clock")
+            motorCard.visibility = vis("show_motor", false)
+            clockCard.visibility = vis("show_clock", false)
             musicCard.visibility = vis("show_music")
         }
+        layoutMusic()
     }
 
     private fun openTether() {
@@ -1041,15 +1081,19 @@ class MainActivity : Activity() {
         radioChip.setPadding(d(12), d(4), d(12), d(4))
         radioChip.setOnClickListener { openRadio() }
         titleRow.addView(radioChip)
-        card.addView(titleRow)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        musicText = col
+        col.addView(titleRow)
         musicArtist = text("Controla o player do iPhone", 17, SUB)
         musicArtist.maxLines = 1
         musicArtist.ellipsize = android.text.TextUtils.TruncateAt.END
-        card.addView(musicArtist)
-        musicLyric = text("", 16, ACCENT)
-        musicLyric.maxLines = 1
+        col.addView(musicArtist)
+        musicLyric = text("", 20, ACCENT, true)
+        musicLyric.maxLines = 2
         musicLyric.ellipsize = android.text.TextUtils.TruncateAt.END
-        card.addView(musicLyric)
+        col.addView(musicLyric)
+        card.addView(col, LinearLayout.LayoutParams(MATCH, WRAP))
         card.setOnClickListener {
             if (!listenerOk()) {
                 try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (e: Exception) { toast("Abra Ajustes > Notificações > Acesso") }
@@ -1064,6 +1108,7 @@ class MainActivity : Activity() {
         }
         row.addView(playBtn)
         row.addView(roundBtn("▶▶", 52, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) })
+        musicRow = row
         card.addView(row, LinearLayout.LayoutParams(MATCH, 0, 1f))
         clipRound(card, 26)
         musicCard = card
@@ -1661,8 +1706,8 @@ class MainActivity : Activity() {
                     sec("Cartões da tela inicial"),
                     tog("Velocidade e atalhos (Wi-Fi, som, microfone)", "show_speed", true),
                     tog("Música", "show_music", true),
-                    tog("Motor e bateria", "show_motor", true),
-                    tog("Relógio e data", "show_clock", true),
+                    tog("Motor e bateria", "show_motor", false),
+                    tog("Relógio e data", "show_clock", false),
                     sec("Ao iniciar"),
                     seg("Tela inicial", "bigstart", arrayOf("Mapa + Hilux", "Mapa grande")),
                     sec("Barra de atalhos (DOCK)"),
