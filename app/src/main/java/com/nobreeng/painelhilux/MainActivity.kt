@@ -82,6 +82,8 @@ class MainActivity : Activity() {
     private lateinit var musicArtist: TextView
     private lateinit var musicLyric: TextView
     private lateinit var musicText: LinearLayout
+    private lateinit var musicArt: ImageView
+    private var artKey = ""
     private lateinit var musicRow: LinearLayout
     private var lyricLines: List<Lyrics.Line> = emptyList()
     private var lastTrack = ""
@@ -460,6 +462,15 @@ class MainActivity : Activity() {
         navTitle.text = if (title.isEmpty()) "Música" else title
         navSub.text = if (artist.isEmpty()) (if (playing) "Tocando" else "Parado") else artist
         val key = "$artist|$title"
+        if (key != artKey) {
+            artKey = key
+            var bmp: Bitmap? = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            if (bmp == null) {
+                val uri = md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI) ?: md?.getString(MediaMetadata.METADATA_KEY_ART_URI) ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+                if (uri != null) try { contentResolver.openInputStream(Uri.parse(uri))?.use { bmp = android.graphics.BitmapFactory.decodeStream(it) } } catch (e: Exception) { }
+            }
+            if (bmp != null) musicArt.setImageBitmap(bmp) else musicArt.setImageDrawable(null)
+        }
         if (key != lastTrack) {
             lastTrack = key
             lyricLines = emptyList()
@@ -587,12 +598,12 @@ class MainActivity : Activity() {
             place(musicCard, 900, 340, 356, 316)
             volPanel.visibility = View.GONE
         } else {
-            place(mapCard, 24, 64, 400, 380)
+            place(mapCard, 24, 64, 560, 380)
             routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(316); it.requestLayout() }
             etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(264); it.requestLayout() }
-            place(heroCard, 440, 64, 816, 380)
-            place(truck, 460, 74, 776, 360)
-            place(cpPanel, 440, 64, 816, 380)
+            place(heroCard, 600, 64, 656, 380)
+            place(truck, 604, 104, 648, 300)
+            place(cpPanel, 600, 64, 656, 380)
         }
         applyCards()
         expBtn.text = if (v) "⤡ Recolher" else "⤢ Expandir"
@@ -610,21 +621,22 @@ class MainActivity : Activity() {
             val motorOn = prefs.getBoolean("show_motor", false)
             val clockOn = prefs.getBoolean("show_clock", false)
             if (!motorOn) { w = 608; wide = true; if (!clockOn) w = 920 }
-            p.leftMargin = d(336); p.topMargin = d(460); p.height = d(196)
+            p.leftMargin = d(336); p.topMargin = d(486); p.height = d(170)
         }
         p.width = d(w)
         musicCard.layoutParams = p
         musicCard.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         val tp = musicText.layoutParams as LinearLayout.LayoutParams
         val bp = musicRow.layoutParams as LinearLayout.LayoutParams
+        musicArt.visibility = if (wide) View.VISIBLE else View.GONE
         if (wide) {
             tp.width = 0; tp.height = MATCH; tp.weight = 1f
             bp.width = WRAP; bp.height = MATCH; bp.weight = 0f
             musicText.gravity = Gravity.CENTER_VERTICAL
-            musicTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(32).toFloat())
+            musicTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(30).toFloat())
             musicArtist.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(22).toFloat())
-            musicLyric.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(34).toFloat())
-            musicLyric.maxLines = 3
+            musicLyric.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(30).toFloat())
+            musicLyric.maxLines = 2
         } else {
             tp.width = MATCH; tp.height = WRAP; tp.weight = 0f
             bp.width = MATCH; bp.height = 0; bp.weight = 1f
@@ -731,14 +743,14 @@ class MainActivity : Activity() {
         // cartão grande da direita: a Hilux
         heroCard = FrameLayout(this)
         heroCard.background = bg(Color.WHITE, 18)
-        root.addView(heroCard, lp(d(816), d(380), d(440), d(64)))
+        root.addView(heroCard, lp(d(656), d(380), d(600), d(64)))
         truck = TruckView(this)
-        root.addView(truck, lp(d(776), d(360), d(460), d(74)))
+        root.addView(truck, lp(d(648), d(300), d(604), d(104)))
         reverseTag = text("RÉ ENGATADA", 22, Color.WHITE, true)
         reverseTag.background = bg(Color.parseColor("#D93A3A"), 18)
         reverseTag.setPadding(d(22), d(8), d(22), d(8))
         reverseTag.visibility = View.GONE
-        root.addView(reverseTag, lp(WRAP, WRAP, d(460) + d(776) / 2 - d(95), d(88)))
+        root.addView(reverseTag, lp(WRAP, WRAP, d(604) + d(648) / 2 - d(95), d(88)))
         truck.onLightsChanged = { on -> mapCar?.lightsOn = on }
 
         // Painel do CarPlay (aparece no modo CarPlay)
@@ -756,7 +768,7 @@ class MainActivity : Activity() {
         val bp = LinearLayout.LayoutParams(WRAP, WRAP)
         bp.topMargin = d(24)
         cpPanel.addView(cpBtn, bp)
-        root.addView(cpPanel, lp(d(816), d(380), d(440), d(64)))
+        root.addView(cpPanel, lp(d(656), d(380), d(600), d(64)))
 
         // Chave Multimídia | CarPlay, na faixa de cima
         val seg = LinearLayout(this)
@@ -954,7 +966,7 @@ class MainActivity : Activity() {
         card.setOnClickListener { setExpanded(!mapExpanded) }
         clipRound(card, 26)
         mapCard = card
-        root.addView(card, lp(d(400), d(380), d(24), d(64)))
+        root.addView(card, lp(d(560), d(380), d(24), d(64)))
     }
 
     private var routeBar: LinearLayout? = null
@@ -1102,6 +1114,14 @@ class MainActivity : Activity() {
         musicLyric.maxLines = 2
         musicLyric.ellipsize = android.text.TextUtils.TruncateAt.END
         col.addView(musicLyric)
+        musicArt = ImageView(this)
+        musicArt.scaleType = ImageView.ScaleType.CENTER_CROP
+        musicArt.background = bg(Color.parseColor("#DCE4F2"), 16)
+        musicArt.clipToOutline = true
+        musicArt.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, d(16).toFloat()) }
+        }
+        card.addView(musicArt, LinearLayout.LayoutParams(d(130), d(130)).also { it.rightMargin = d(20); it.gravity = Gravity.CENTER_VERTICAL })
         card.addView(col, LinearLayout.LayoutParams(MATCH, WRAP))
         card.setOnClickListener {
             if (!listenerOk()) {
