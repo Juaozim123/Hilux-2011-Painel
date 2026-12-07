@@ -1205,20 +1205,20 @@ class MainActivity : Activity() {
         railBox = LinearLayout(this)
         railBox.orientation = LinearLayout.VERTICAL
         railBox.setBackgroundColor(Color.parseColor("#F1F4FA"))
-        railBox.setPadding(d(8), d(10), d(8), d(6))
+        railBox.setPadding(d(8), d(34), d(8), d(6))
         setScreen.addView(railBox, lp(d(172), d(720), 0, 0))
         // coluna 2: subpáginas
         subBox = LinearLayout(this)
         subBox.orientation = LinearLayout.VERTICAL
         subBox.setBackgroundColor(Color.parseColor("#EEF2F9"))
-        subBox.setPadding(d(8), d(10), d(8), d(6))
+        subBox.setPadding(d(8), d(34), d(8), d(6))
         setScreen.addView(subBox, lp(d(166), d(720), d(172), 0))
         // coluna 3: conteúdo
         val sc = ScrollView(this)
         sc.isVerticalScrollBarEnabled = false
         setBody = LinearLayout(this)
         setBody.orientation = LinearLayout.VERTICAL
-        setBody.setPadding(d(22), d(14), d(22), d(20))
+        setBody.setPadding(d(22), d(40), d(22), d(20))
         sc.addView(setBody, ViewGroup.LayoutParams(MATCH, WRAP))
         setScreen.addView(sc, lp(d(942), d(720), d(338), 0))
         root.addView(setScreen, FrameLayout.LayoutParams(MATCH, MATCH))
