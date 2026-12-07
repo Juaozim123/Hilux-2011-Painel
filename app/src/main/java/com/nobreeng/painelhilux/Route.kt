@@ -178,4 +178,19 @@ object Route {
             RouteInfo(pts, sum.getInt("travelTimeInSeconds"), sum.optInt("trafficDelayInSeconds", 0), sum.getInt("lengthInMeters"), segs, true)
         } catch (e: Exception) { null }
     }
+
+    /** Limite de velocidade (km/h) da via mais próxima, do OpenStreetMap. */
+    fun speedLimit(lat: Double, lon: Double): Int? {
+        val q = "[out:json][timeout:8];way(around:25," + lat + "," + lon + ")[highway][maxspeed];out tags 3;"
+        val body = get("https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8")) ?: return null
+        return try {
+            val el = JSONObject(body).getJSONArray("elements")
+            for (i in 0 until el.length()) {
+                val ms = el.getJSONObject(i).getJSONObject("tags").optString("maxspeed")
+                val n = Regex("\\d+").find(ms)?.value?.toIntOrNull()
+                if (n != null && n in 10..130) return n
+            }
+            null
+        } catch (e: Exception) { null }
+    }
 }

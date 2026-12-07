@@ -83,6 +83,17 @@ class MainActivity : Activity() {
     private lateinit var musicArtist: TextView
     private lateinit var musicLyric: TextView
     private lateinit var musicText: LinearLayout
+    private lateinit var chipLight: TextView
+    private lateinit var chipRev: TextView
+    private lateinit var musicFill: View
+    private lateinit var limitTv: TextView
+    private var speedLimit = 0
+    private var limitAt = 0L
+    private var limitBusy = false
+    private var driveSince = 0L
+    private var stopSince = 0L
+    private var autoBig = false
+    private var userOverride = false
     private lateinit var musicArt: ImageView
     private var artKey = ""
     private lateinit var musicRow: LinearLayout
@@ -100,6 +111,33 @@ class MainActivity : Activity() {
         override fun onLocationChanged(l: Location) {
             lastLoc = l
             speedTv.text = (l.speed * 3.6f).toInt().toString()
+            val kmhNow = l.speed * 3.6f
+            // limite de velocidade da via (OpenStreetMap)
+            if (prefs.getBoolean("speedlim", true)) {
+                val nowT = SystemClock.elapsedRealtime()
+                if (kmhNow > 5 && !limitBusy && nowT - limitAt > 15000) {
+                    limitBusy = true; limitAt = nowT
+                    val la = l.latitude; val lo = l.longitude
+                    Thread {
+                        val v = Route.speedLimit(la, lo)
+                        ui.post { limitBusy = false; speedLimit = v ?: 0; updateLimit() }
+                    }.start()
+                }
+                speedTv.setTextColor(if (speedLimit > 0 && kmhNow > speedLimit + 3) Color.parseColor("#D93A3A") else TEXT)
+            }
+            // modo dirigindo: mapa grande em movimento, volta ao parar
+            if (prefs.getBoolean("drive", true)) {
+                val nowT = SystemClock.elapsedRealtime()
+                if (kmhNow > 25) {
+                    stopSince = 0L
+                    if (driveSince == 0L) driveSince = nowT
+                    if (!mapExpanded && !userOverride && nowT - driveSince > 4000) { autoBig = true; setExpanded(true) }
+                } else if (kmhNow < 5) {
+                    driveSince = 0L
+                    if (stopSince == 0L) stopSince = nowT
+                    if (nowT - stopSince > 10000) { userOverride = false; if (autoBig && mapExpanded) { autoBig = false; setExpanded(false) } }
+                }
+            }
             // mapa gira conforme o rumo e o carro fica sempre apontando para cima
             if (l.hasBearing() && l.speed * 3.6f > 4f) {
                 var diff = l.bearing - mapHeading
@@ -289,6 +327,8 @@ class MainActivity : Activity() {
     private fun syncReverse() {
         val on = sysProp("sys.xy.backcar.status") == "1"
         reverseTag.visibility = if (on) View.VISIBLE else View.GONE
+        chipRev.setTextColor(if (on) Color.WHITE else SUB)
+        chipRev.background = bg(if (on) Color.parseColor("#D93A3A") else Color.parseColor("#EEF2F8"), 14)
     }
 
     private fun headlamp(): Boolean? {
@@ -301,6 +341,8 @@ class MainActivity : Activity() {
         if (h != lastHead) {
             lastHead = h
             truck.lightsOn = h
+            chipLight.setTextColor(if (h) Color.WHITE else SUB)
+            chipLight.background = bg(if (h) Color.parseColor("#E0A526") else Color.parseColor("#EEF2F8"), 14)
         }
     }
 
@@ -489,10 +531,15 @@ class MainActivity : Activity() {
         override fun run() {
             val c = ctrl
             val st = c?.playbackState
-            if (c != null && st != null && lyricLines.isNotEmpty()) {
+            if (c != null && st != null) {
                 var pos = st.position
                 if (st.state == PlaybackState.STATE_PLAYING) pos += ((SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
-                musicLyric.text = Lyrics.at(lyricLines, pos)
+                val dur = c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+                val par = musicFill.parent as? View
+                val fw = if (dur > 0 && par != null && par.width > 0) (par.width * (pos.toFloat() / dur).coerceIn(0f, 1f)).toInt() else 0
+                val lpf = musicFill.layoutParams
+                if (lpf.width != fw) { lpf.width = fw; musicFill.layoutParams = lpf }
+                if (lyricLines.isNotEmpty()) musicLyric.text = Lyrics.at(lyricLines, pos)
             }
             ui.postDelayed(this, 500)
         }
@@ -590,21 +637,21 @@ class MainActivity : Activity() {
         }
         val show = if (v) View.GONE else View.VISIBLE
         if (v) {
-            place(mapCard, 24, 64, 860, 592)
-            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(528); it.requestLayout() }
-            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(476); it.requestLayout() }
-            place(heroCard, 900, 64, 356, 260)
-            place(truck, 908, 70, 340, 248)
-            place(cpPanel, 900, 64, 356, 260)
-            place(musicCard, 900, 340, 356, 316)
+            place(mapCard, 24, 48, 860, 608)
+            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(544); it.requestLayout() }
+            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(492); it.requestLayout() }
+            place(heroCard, 900, 48, 356, 260)
+            place(truck, 908, 56, 340, 248)
+            place(cpPanel, 900, 48, 356, 260)
+            place(musicCard, 900, 324, 356, 332)
             volPanel.visibility = View.GONE
         } else {
-            place(mapCard, 24, 64, 560, 380)
-            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(316); it.requestLayout() }
-            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(264); it.requestLayout() }
-            place(heroCard, 600, 64, 656, 380)
-            place(truck, 604, 104, 648, 300)
-            place(cpPanel, 600, 64, 656, 380)
+            place(mapCard, 24, 48, 560, 396)
+            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(332); it.requestLayout() }
+            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(280); it.requestLayout() }
+            place(heroCard, 600, 48, 656, 396)
+            place(truck, 604, 80, 648, 300)
+            place(cpPanel, 600, 48, 656, 396)
         }
         applyCards()
         expBtn.text = if (v) "⤡ Recolher" else "⤢ Expandir"
@@ -615,14 +662,24 @@ class MainActivity : Activity() {
     // Cartão de música: ocupa o espaço dos cartões escondidos (motor/relógio) e vira horizontal com letra grande
     private fun layoutMusic() {
         val p = musicCard.layoutParams as FrameLayout.LayoutParams
-        var w = 296
-        var wide = false
-        if (mapExpanded) { w = 356 }
+        var w = 816
+        var wide = true
+        if (mapExpanded) { w = 356; wide = false }
         else {
-            val motorOn = prefs.getBoolean("show_motor", false)
-            val clockOn = prefs.getBoolean("show_clock", false)
-            if (!motorOn) { w = 608; wide = true; if (!clockOn) w = 920 }
-            p.leftMargin = d(336); p.topMargin = d(486); p.height = d(170)
+            val mo = prefs.getBoolean("show_motor", false)
+            val co = prefs.getBoolean("show_clock", false)
+            w = 816 - ((if (mo) 1 else 0) + (if (co) 1 else 0)) * 256
+            wide = w >= 560
+            p.leftMargin = d(440); p.topMargin = d(472); p.height = d(184)
+            var x = 440 + w + 16
+            fun put(v: View) {
+                val q = v.layoutParams as FrameLayout.LayoutParams
+                q.leftMargin = d(x); q.topMargin = d(472); q.width = d(240); q.height = d(184)
+                v.layoutParams = q
+                x += 256
+            }
+            if (mo) put(motorCard)
+            if (co) put(clockCard)
         }
         p.width = d(w)
         musicCard.layoutParams = p
@@ -738,21 +795,34 @@ class MainActivity : Activity() {
     }
 
     private fun buildHome() {
-        // faixa de cima: data (estilo DuDu)
-        root.addView(clockText("yyyy-MM-dd  EEEE", 20, SUB, false), lp(WRAP, WRAP, d(28), d(16)))
 
         // cartão grande da direita: a Hilux
         heroCard = FrameLayout(this)
         heroCard.background = bg(Color.WHITE, 18)
-        root.addView(heroCard, lp(d(656), d(380), d(600), d(64)))
+        root.addView(heroCard, lp(d(656), d(396), d(600), d(48)))
         truck = TruckView(this)
-        root.addView(truck, lp(d(648), d(300), d(604), d(104)))
+        root.addView(truck, lp(d(648), d(300), d(604), d(80)))
         reverseTag = text("RÉ ENGATADA", 22, Color.WHITE, true)
         reverseTag.background = bg(Color.parseColor("#D93A3A"), 18)
         reverseTag.setPadding(d(22), d(8), d(22), d(8))
         reverseTag.visibility = View.GONE
-        root.addView(reverseTag, lp(WRAP, WRAP, d(604) + d(648) / 2 - d(95), d(88)))
+        root.addView(reverseTag, lp(WRAP, WRAP, d(604) + d(648) / 2 - d(95), d(72)))
         truck.onLightsChanged = { on -> mapCar?.lightsOn = on }
+        // estado do carro no rodapé do cartão da Hilux
+        val strip = LinearLayout(this)
+        chipLight = text("💡 Farol", 17, SUB)
+        chipLight.background = bg(Color.parseColor("#EEF2F8"), 14)
+        chipLight.setPadding(d(14), d(6), d(14), d(6))
+        chipRev = text("↩ Ré", 17, SUB)
+        chipRev.background = bg(Color.parseColor("#EEF2F8"), 14)
+        chipRev.setPadding(d(14), d(6), d(14), d(6))
+        strip.addView(chipLight)
+        val cp2 = LinearLayout.LayoutParams(WRAP, WRAP)
+        cp2.leftMargin = d(8)
+        strip.addView(chipRev, cp2)
+        val sp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START)
+        sp.leftMargin = d(18); sp.bottomMargin = d(14)
+        heroCard.addView(strip, sp)
 
         // Painel do CarPlay (aparece no modo CarPlay)
         cpPanel = LinearLayout(this)
@@ -769,7 +839,7 @@ class MainActivity : Activity() {
         val bp = LinearLayout.LayoutParams(WRAP, WRAP)
         bp.topMargin = d(24)
         cpPanel.addView(cpBtn, bp)
-        root.addView(cpPanel, lp(d(656), d(380), d(600), d(64)))
+        root.addView(cpPanel, lp(d(656), d(396), d(600), d(48)))
 
         // Chave Multimídia | CarPlay, na faixa de cima
         val seg = LinearLayout(this)
@@ -796,13 +866,18 @@ class MainActivity : Activity() {
         // cartão de velocidade com os 3 atalhos (internet, som, microfone)
         speedCard = FrameLayout(this)
         speedCard.background = bg(Color.WHITE, 18)
-        root.addView(speedCard, lp(d(296), d(196), d(24), d(460)))
+        root.addView(speedCard, lp(d(400), d(184), d(24), d(472)))
         speedTv = text("0", 64, TEXT, true)
         speedCard.addView(speedTv, lp(WRAP, WRAP, d(22), d(8)))
         speedCard.addView(text("km/h", 18, SUB), lp(WRAP, WRAP, d(24), d(84)))
-        sideNet = sideButton(speedCard, 0, 20) { connectInternet() }
-        sideAud = sideButton(speedCard, 1, 110) { toggleVolPanel() }
-        sideMic = sideButton(speedCard, 2, 200) { toggleMic() }
+        limitTv = text("", 34, TEXT, true)
+        limitTv.gravity = Gravity.CENTER
+        limitTv.background = GradientDrawable().also { g -> g.shape = GradientDrawable.OVAL; g.setColor(Color.WHITE); g.setStroke(d(7), Color.parseColor("#D93A3A")) }
+        limitTv.visibility = View.GONE
+        speedCard.addView(limitTv, lp(d(84), d(84), d(292), d(14)))
+        sideNet = sideButton(speedCard, 0, 40) { connectInternet() }
+        sideAud = sideButton(speedCard, 1, 162) { toggleVolPanel() }
+        sideMic = sideButton(speedCard, 2, 284) { toggleMic() }
         buildVolPanel()
 
         // Cartões
@@ -820,7 +895,7 @@ class MainActivity : Activity() {
         motorCard.addView(text("— °C", 44, TEXT, true))
         motorCard.addView(text("Bateria", 20, SUB))
         motorCard.addView(text("— V", 34, TEXT, true))
-        root.addView(motorCard, lp(d(296), d(196), d(648), d(460)))
+        root.addView(motorCard, lp(d(240), d(184), d(1016), d(472)))
 
         // hora e data
         clockCard = LinearLayout(this)
@@ -830,7 +905,7 @@ class MainActivity : Activity() {
         clockCard.setPadding(d(26), d(18), d(24), d(18))
         clockCard.addView(clockText("HH:mm", 66, TEXT, true))
         clockCard.addView(clockText("dd/MM/yyyy  EEE", 20, SUB, false))
-        root.addView(clockCard, lp(d(296), d(196), d(960), d(460)))
+        root.addView(clockCard, lp(d(240), d(184), d(1016), d(472)))
     }
 
     private fun sideButton(parent: FrameLayout, kind: Int, left: Int, action: () -> Unit): SideIcon {
@@ -897,13 +972,20 @@ class MainActivity : Activity() {
         expBtn = text("⤢ Expandir", 16, TEXT)
         expBtn.background = bg(Color.parseColor("#F2FFFFFF"), 16)
         expBtn.setPadding(d(14), d(7), d(14), d(7))
-        expBtn.setOnClickListener { setExpanded(!mapExpanded) }
+        expBtn.setOnClickListener { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
         val g = text("Abrir no Google", 16, Color.WHITE)
         g.background = bg(ACCENT, 16)
         g.setPadding(d(14), d(7), d(14), d(7))
         g.setOnClickListener { AppUtils.launch(this, AppUtils.find(apps, "Maps", "Mapas")) }
         val gp = LinearLayout.LayoutParams(WRAP, WRAP)
         gp.leftMargin = d(8)
+        val rt = text("🧭 Rota", 16, TEXT)
+        rt.background = bg(Color.parseColor("#F2FFFFFF"), 16)
+        rt.setPadding(d(14), d(7), d(14), d(7))
+        rt.setOnClickListener { toggleRouteBar() }
+        val rp = LinearLayout.LayoutParams(WRAP, WRAP)
+        rp.rightMargin = d(8)
+        bar.addView(rt, rp)
         bar.addView(expBtn)
         bar.addView(g, gp)
         val bp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
@@ -919,6 +1001,7 @@ class MainActivity : Activity() {
             c.background = bg(Color.parseColor("#F2FFFFFF"), 18)
             c.setPadding(d(16), d(9), d(16), d(9))
             c.setOnClickListener {
+                routeBar?.visibility = View.GONE
                 val nome = label.drop(2).trim()
                 if (key == null) askDestination("Para onde vamos?", "") { showRoute("Destino", it) }
                 else {
@@ -940,7 +1023,8 @@ class MainActivity : Activity() {
         chip("🏢 Trabalho", "dest_work")
         chip("🔍 Buscar", null)
         routeBar = routes
-        card.addView(routes, lp(MATCH, WRAP, 0, d(380) - d(64)))
+        routes.visibility = View.GONE
+        card.addView(routes, lp(MATCH, WRAP, 0, d(396) - d(64)))
 
         // faixa com tempo estimado, trânsito e botões Navegar / limpar
         val eta = LinearLayout(this)
@@ -962,12 +1046,12 @@ class MainActivity : Activity() {
         eta.addView(x)
         eta.visibility = View.GONE
         etaBar = eta
-        card.addView(eta, lp(WRAP, WRAP, d(12), d(380) - d(64) - d(52)))
+        card.addView(eta, lp(WRAP, WRAP, d(12), d(396) - d(64) - d(52)))
 
-        card.setOnClickListener { setExpanded(!mapExpanded) }
+        card.setOnClickListener { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
         clipRound(card, 26)
         mapCard = card
-        root.addView(card, lp(d(560), d(380), d(24), d(64)))
+        root.addView(card, lp(d(560), d(396), d(24), d(48)))
     }
 
     private var routeBar: LinearLayout? = null
@@ -981,6 +1065,20 @@ class MainActivity : Activity() {
             if (routeDest.isNotEmpty()) { fetchRoute(false); ui.postDelayed(this, 150000) }
         }
     }
+
+    private fun updateLimit() {
+        if (speedLimit > 0 && prefs.getBoolean("speedlim", true)) { limitTv.text = speedLimit.toString(); limitTv.visibility = View.VISIBLE }
+        else limitTv.visibility = View.GONE
+    }
+
+    private fun toggleRouteBar() {
+        val rb = routeBar ?: return
+        val show = rb.visibility != View.VISIBLE
+        rb.visibility = if (show) View.VISIBLE else View.GONE
+        ui.removeCallbacks(hideRoutes)
+        if (show) ui.postDelayed(hideRoutes, 9000)
+    }
+    private val hideRoutes = Runnable { routeBar?.visibility = View.GONE }
 
     private fun clearRoute() {
         routeDest = ""
@@ -1115,6 +1213,12 @@ class MainActivity : Activity() {
         musicLyric.maxLines = 2
         musicLyric.ellipsize = android.text.TextUtils.TruncateAt.END
         col.addView(musicLyric)
+        val prog = FrameLayout(this)
+        prog.background = bg(Color.parseColor("#DCE4F2"), 4)
+        musicFill = View(this)
+        musicFill.background = bg(ACCENT, 4)
+        prog.addView(musicFill, FrameLayout.LayoutParams(0, MATCH))
+        col.addView(prog, LinearLayout.LayoutParams(MATCH, d(6)).also { it.topMargin = d(10) })
         musicArt = ImageView(this)
         musicArt.scaleType = ImageView.ScaleType.CENTER_CROP
         musicArt.background = bg(Color.parseColor("#DCE4F2"), 16)
@@ -1142,7 +1246,7 @@ class MainActivity : Activity() {
         card.addView(row, LinearLayout.LayoutParams(MATCH, 0, 1f))
         clipRound(card, 26)
         musicCard = card
-        root.addView(card, lp(d(296), d(196), d(336), d(460)))
+        root.addView(card, lp(d(816), d(184), d(440), d(472)))
     }
 
     private fun appTile(label: String, entry: AppEntry?, action: () -> Unit): View {
@@ -1751,6 +1855,8 @@ class MainActivity : Activity() {
                     sec("Ao iniciar"),
                     seg("Tela inicial", "bigstart", arrayOf("Mapa + Hilux", "Mapa grande")),
                     sec("Barra de atalhos (DOCK)"),
+                    tog("Modo dirigindo (mapa grande em movimento)", "drive", true),
+                    tog("Mostrar limite de velocidade da via", "speedlim", true),
                     tog("Mostrar atalhos na barra inferior", "dock", true),
                     nav("Atalho 1", appName(0)) { pickNavApp(0) },
                     nav("Atalho 2", appName(1)) { pickNavApp(1) },
@@ -1794,9 +1900,6 @@ class MainActivity : Activity() {
                         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://developer.tomtom.com/user/register")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Abra developer.tomtom.com") }
                     },
                     nav("Limpar a rota da tela inicial", "") { clearRoute() }) },
-                SPage("Barra de status") { listOf(
-                    sec("Barra de status"),
-                    tog("Mostrar data no topo", "showdate", true)) },
                 SPage("Barra de navegação") { listOf(
                     sec("Barra inferior"),
                     tog("Mostrar relógio", "showclock", true)) }
@@ -2004,7 +2107,8 @@ class MainActivity : Activity() {
             "Foto de fundo" to "Usa uma foto sua como fundo da tela inicial.",
             "Remover foto de fundo" to "Tira a foto de fundo e volta para a cor escolhida.",
             "Fundo por terreno (câmera)" to "Em breve: o fundo mudaria conforme o terreno visto pela câmera. Ainda não disponível.",
-            "Mostrar data no topo" to "Mostra ou esconde a data no canto superior esquerdo da tela inicial.",
+            "Modo dirigindo (mapa grande em movimento)" to "Quando o carro passa de 25 km/h por alguns segundos, o mapa aumenta sozinho e os cartões menores somem. Ao parar por 10 segundos, volta ao normal. Se você tocar em Recolher, ele para de aumentar até o carro parar.",
+            "Mostrar limite de velocidade da via" to "Mostra no cartão de velocidade a placa com o limite da via e deixa o número vermelho quando você passa. O limite vem do OpenStreetMap e pode estar desatualizado ou faltar em algumas ruas. Precisa de internet.",
             "Mostrar relógio" to "Mostra ou esconde o relógio no canto direito da barra de baixo.",
             "Ajustes do carro" to "Abre os ajustes originais do carro da multimídia.",
             "Carro original" to "Abre o aplicativo original do carro, com as informações de fábrica.",
