@@ -158,6 +158,8 @@ class MainActivity : Activity() {
         setContentView(shell)
         applyDayNight()
         applyBackground()
+        applyCards()
+        if (prefs.getString("bigstart", "Mapa + Hilux") == "Mapa grande") setExpanded(true)
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 11)
         }
@@ -535,10 +537,24 @@ class MainActivity : Activity() {
             place(cpPanel, 440, 64, 816, 380)
             place(musicCard, 336, 460, 296, 196)
         }
-        speedCard.visibility = show
-        motorCard.visibility = show
-        clockCard.visibility = show
+        applyCards()
         expBtn.text = if (v) "⤡ Recolher" else "⤢ Expandir"
+    }
+
+    private fun vis(key: String) = if (prefs.getBoolean(key, true)) View.VISIBLE else View.GONE
+
+    private fun applyCards() {
+        if (mapExpanded) {
+            speedCard.visibility = View.GONE
+            motorCard.visibility = View.GONE
+            clockCard.visibility = View.GONE
+            musicCard.visibility = View.VISIBLE
+        } else {
+            speedCard.visibility = vis("show_speed")
+            motorCard.visibility = vis("show_motor")
+            clockCard.visibility = vis("show_clock")
+            musicCard.visibility = vis("show_music")
+        }
     }
 
     private fun openTether() {
@@ -1281,6 +1297,7 @@ class MainActivity : Activity() {
         if (key == "@mic") { toggleMic(); return }
         prefs.edit().putBoolean(key, v).apply()
         if (key == "dock") for (s in navSlots) s.visibility = if (v) View.VISIBLE else View.GONE
+        if (key.startsWith("show_")) applyCards()
     }
 
     private fun appName(i: Int) = navApp(i)?.label ?: "Toque para escolher"
@@ -1336,13 +1353,54 @@ class MainActivity : Activity() {
     private fun applyBackground() {
         val n = prefs.getString("bgname", bgNames[0]) ?: bgNames[0]
         val c = bgColors[bgNames.indexOf(n).coerceAtLeast(0)]
+        val photo = java.io.File(filesDir, "bg.jpg")
+        if (prefs.getBoolean("bgphoto", false) && photo.exists()) {
+            val bmp = android.graphics.BitmapFactory.decodeFile(photo.path)
+            if (bmp != null) { root.background = android.graphics.drawable.BitmapDrawable(resources, bmp); return }
+        }
         root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, c)
         shellView?.setBackgroundColor(c[0])
     }
 
+    private fun pickPhoto() {
+        try {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            i.addCategory(Intent.CATEGORY_OPENABLE)
+            i.type = "image/*"
+            startActivityForResult(i, 77)
+        } catch (e: Exception) { toast("Não achei um app de fotos/arquivos") }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 77 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            val o = android.graphics.BitmapFactory.Options()
+            o.inJustDecodeBounds = true
+            contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+            var sample = 1
+            while (o.outWidth / (sample * 2) >= 1280 && o.outHeight / (sample * 2) >= 720) sample *= 2
+            val o2 = android.graphics.BitmapFactory.Options()
+            o2.inSampleSize = sample
+            val src = contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it, null, o2) } ?: return
+            // recorta no formato da tela (1280x720) sem esticar
+            val tw = 1280; val th = 720
+            val sc = maxOf(tw / src.width.toFloat(), th / src.height.toFloat())
+            val sw = (src.width * sc).toInt(); val sh = (src.height * sc).toInt()
+            val scaled = android.graphics.Bitmap.createScaledBitmap(src, sw, sh, true)
+            val out = android.graphics.Bitmap.createBitmap(scaled, (sw - tw) / 2, (sh - th) / 2, tw, th)
+            java.io.File(filesDir, "bg.jpg").outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
+            prefs.edit().putBoolean("bgphoto", true).apply()
+            applyBackground()
+            renderSettings()
+            toast("Foto de fundo aplicada")
+        } catch (e: Exception) { toast("Não consegui usar essa foto") }
+    }
+
     private fun pickBackground() {
         AlertDialog.Builder(this).setTitle("Fundo da tela inicial").setItems(bgNames) { _, w ->
-            prefs.edit().putString("bgname", bgNames[w]).apply()
+            prefs.edit().putString("bgname", bgNames[w]).putBoolean("bgphoto", false).apply()
             applyBackground()
             renderSettings()
         }.show()
@@ -1380,9 +1438,13 @@ class MainActivity : Activity() {
             SCat("Início", 2, listOf(
                 SPage("Layout") { listOf(
                     sec("Configurações básicas"),
-                    soon("Seleção de mini widget"),
-                    nav("Widget grande ao iniciar", "Mapa + Hilux"),
-                    soon("Personalizar layout principal"),
+                    sec("Cartões da tela inicial"),
+                    tog("Velocidade e atalhos (Wi-Fi, som, microfone)", "show_speed", true),
+                    tog("Música", "show_music", true),
+                    tog("Motor e bateria", "show_motor", true),
+                    tog("Relógio e data", "show_clock", true),
+                    sec("Ao iniciar"),
+                    seg("Tela inicial", "bigstart", arrayOf("Mapa + Hilux", "Mapa grande")),
                     sec("Barra de atalhos (DOCK)"),
                     tog("Mostrar atalhos na barra inferior", "dock", true),
                     nav("Atalho 1", appName(0)) { pickNavApp(0) },
@@ -1415,6 +1477,8 @@ class MainActivity : Activity() {
                 SPage("Fundo") { listOf(
                     sec("Fundo da tela inicial"),
                     nav("Fundo atual", prefs.getString("bgname", "Azul claro") ?: "Azul claro") { pickBackground() },
+                    nav("Foto de fundo", if (prefs.getBoolean("bgphoto", false)) "Em uso" else "Escolher foto") { pickPhoto() },
+                    nav("Remover foto de fundo", "") { prefs.edit().putBoolean("bgphoto", false).apply(); applyBackground(); renderSettings() },
                     soon("Fundo por terreno (câmera)")) },
                 SPage("Barra de status") { listOf(
                     sec("Barra de status"),
