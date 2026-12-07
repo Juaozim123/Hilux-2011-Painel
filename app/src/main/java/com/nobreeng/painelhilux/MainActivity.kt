@@ -522,6 +522,7 @@ class MainActivity : Activity() {
         }
         seg.addView(segM)
         seg.addView(segC)
+        seg.visibility = View.GONE
         root.addView(seg, lp(WRAP, WRAP, d(500), d(10)))
         setMode(false)
 
@@ -1174,8 +1175,7 @@ class MainActivity : Activity() {
                     soon("Fundo por terreno (câmera)")) },
                 SPage("Barra de status") { listOf(
                     sec("Barra de status"),
-                    tog("Mostrar data no topo", "showdate", true),
-                    tog("Mostrar chave Multimídia | CarPlay", "showseg", true)) },
+                    tog("Mostrar data no topo", "showdate", true)) },
                 SPage("Barra de navegação") { listOf(
                     sec("Barra inferior"),
                     tog("Mostrar mini-player", "showmini", true),
