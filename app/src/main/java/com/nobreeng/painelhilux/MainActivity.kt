@@ -84,11 +84,13 @@ class MainActivity : Activity() {
     private lateinit var volPanel: LinearLayout
     private lateinit var volText: TextView
     private var mapExpanded = false
+    private var lastLoc: Location? = null
     private var alertStep = 0
     private val ui = Handler(Looper.getMainLooper())
     private var netBusy = false
     private val locListener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
+            lastLoc = l
             speedTv.text = (l.speed * 3.6f).toInt().toString()
             mapCar?.update(true, l.speed * 3.6f, if (l.hasBearing()) l.bearing else (mapCar?.bearing ?: 0f))
             osm?.let {
@@ -561,6 +563,7 @@ class MainActivity : Activity() {
         val show = if (v) View.GONE else View.VISIBLE
         if (v) {
             place(mapCard, 24, 64, 860, 592)
+            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(528); it.requestLayout() }
             place(heroCard, 900, 64, 356, 260)
             place(truck, 908, 70, 340, 248)
             place(cpPanel, 900, 64, 356, 260)
@@ -568,6 +571,7 @@ class MainActivity : Activity() {
             volPanel.visibility = View.GONE
         } else {
             place(mapCard, 24, 64, 400, 380)
+            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(316); it.requestLayout() }
             place(heroCard, 440, 64, 816, 380)
             place(truck, 460, 74, 776, 360)
             place(cpPanel, 440, 64, 816, 380)
@@ -829,10 +833,69 @@ class MainActivity : Activity() {
         bp.rightMargin = d(12)
         card.addView(bar, bp)
 
+        // atalhos de rota: Casa, Trabalho e Buscar (abrem o Google Maps já com o trânsito)
+        val routes = LinearLayout(this)
+        routes.gravity = Gravity.CENTER
+        fun chip(label: String, key: String?): TextView {
+            val c = text(label, 18, TEXT, true)
+            c.background = bg(Color.parseColor("#F2FFFFFF"), 18)
+            c.setPadding(d(16), d(9), d(16), d(9))
+            c.setOnClickListener {
+                if (key == null) askDestination("Para onde vamos?", "") { go(it) }
+                else {
+                    val saved = prefs.getString(key, "") ?: ""
+                    if (saved.isEmpty()) askDestination("Endereço de " + label.drop(2).trim(), "") { a -> prefs.edit().putString(key, a).apply(); go(a) }
+                    else go(saved)
+                }
+            }
+            if (key != null) c.setOnLongClickListener {
+                askDestination("Salvar endereço de " + label.drop(2).trim(), prefs.getString(key, "") ?: "") { a -> prefs.edit().putString(key, a).apply(); toast("Salvo") }
+                true
+            }
+            val lpp = LinearLayout.LayoutParams(WRAP, WRAP)
+            lpp.leftMargin = d(5); lpp.rightMargin = d(5)
+            routes.addView(c, lpp)
+            return c
+        }
+        chip("🏠 Casa", "dest_home")
+        chip("🏢 Trabalho", "dest_work")
+        chip("🔍 Buscar", null)
+        routeBar = routes
+        card.addView(routes, lp(MATCH, WRAP, 0, d(380) - d(64)))
+
         card.setOnClickListener { setExpanded(!mapExpanded) }
         clipRound(card, 26)
         mapCard = card
         root.addView(card, lp(d(400), d(380), d(24), d(64)))
+    }
+
+    private var routeBar: LinearLayout? = null
+
+    // abre a rota no Google Maps (mostra o trânsito em tempo real)
+    private fun go(dest: String) {
+        val uri = Uri.parse("google.navigation:q=" + Uri.encode(dest) + "&mode=d")
+        val i = Intent(Intent.ACTION_VIEW, uri)
+        i.setPackage("com.google.android.apps.maps")
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { startActivity(i); return } catch (e: Exception) { }
+        try {
+            val j = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(dest)))
+            j.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(j)
+        } catch (e: Exception) { toast("Google Maps não encontrado") }
+    }
+
+    private fun askDestination(title: String, current: String, done: (String) -> Unit) {
+        val et = EditText(this)
+        et.setText(current)
+        et.hint = "Endereço ou nome do lugar"
+        et.setSingleLine(true)
+        val b = AlertDialog.Builder(this).setTitle(title).setView(et)
+            .setPositiveButton("Ir") { _, _ -> val t = et.text.toString().trim(); if (t.isNotEmpty()) done(t) }
+            .setNegativeButton("Cancelar", null)
+        val l = lastLoc
+        if (l != null) b.setNeutralButton("Aqui") { _, _ -> done(l.latitude.toString() + "," + l.longitude.toString()) }
+        b.show()
     }
 
     private fun roundBtn(label: String, size: Int, primary: Boolean, action: () -> Unit): TextView {
