@@ -65,6 +65,14 @@ class MapCardView(ctx: Context) : View(ctx) {
     private var carBmp: Bitmap? = null
     var lightsOn = false
         set(v) { field = v; invalidate() }
+    var gps = false
+    var speed = 0f
+    var bearing = 0f
+
+    fun update(ok: Boolean, kmh: Float, brg: Float) {
+        gps = ok; speed = kmh; bearing = brg
+        invalidate()
+    }
 
     override fun onDraw(c: Canvas) {
         val sx = width / 680f
@@ -122,6 +130,8 @@ class MapCardView(ctx: Context) : View(ctx) {
         val car = carBmp ?: try {
             context.assets.open("car_top.webp").use { BitmapFactory.decodeStream(it) }.also { carBmp = it }
         } catch (e: Exception) { null }
+        c.save()
+        if (gps && speed > 3f) c.rotate(bearing, 340 * sx, 170 * sy)
         if (car != null) {
             val hh = 46 * sy
             val ww = hh * car.width / car.height
@@ -136,6 +146,66 @@ class MapCardView(ctx: Context) : View(ctx) {
             arrow.close()
             p.color = Color.parseColor("#2F6FC0")
             c.drawPath(arrow, p)
+        }
+        c.restore()
+        // velocidade / estado do GPS
+        val label = if (gps) speed.toInt().toString() + " km/h" else "GPS sem sinal"
+        p.style = Paint.Style.FILL
+        p.textSize = 24 * sx
+        val tw = p.measureText(label)
+        p.color = Color.parseColor("#E6FFFFFF")
+        c.drawRoundRect(14 * sx, 300 * sy - 8 * sx, 14 * sx + tw + 28 * sx, 300 * sy + 30 * sx, 18 * sx, 18 * sx, p)
+        p.color = Color.parseColor(if (gps) "#1D2733" else "#7A0F14")
+        c.drawText(label, 28 * sx, 300 * sy + 20 * sx, p)
+    }
+}
+
+/** Ícone do botão lateral, desenhado em traço (0 = Wi-Fi, 1 = som, 2 = microfone). state: 0 normal, 1 ok, 2 ocupado, 3 desligado. */
+class SideIcon(ctx: Context, private val kind: Int) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    var state = 0
+        set(v) { field = v; invalidate() }
+
+    override fun onDraw(c: Canvas) {
+        val k = width / 92f
+        val col = if (state == 3) Color.parseColor("#9AA7BB") else Color.parseColor("#2F6FC0")
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 4.6f * k
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeJoin = Paint.Join.ROUND
+        p.color = col
+        when (kind) {
+            0 -> {
+                for (r in floatArrayOf(34f, 24f, 14f)) {
+                    c.drawArc(RectF((46 - r) * k, (64 - r) * k, (46 + r) * k, (64 + r) * k), -135f, 90f, false, p)
+                }
+                p.style = Paint.Style.FILL
+                c.drawCircle(46 * k, 64 * k, 4f * k, p)
+            }
+            1 -> {
+                val body = Path()
+                body.moveTo(22 * k, 38 * k); body.lineTo(32 * k, 38 * k); body.lineTo(46 * k, 26 * k)
+                body.lineTo(46 * k, 66 * k); body.lineTo(32 * k, 54 * k); body.lineTo(22 * k, 54 * k); body.close()
+                c.drawPath(body, p)
+                for (r in floatArrayOf(14f, 24f)) {
+                    c.drawArc(RectF((46 - r) * k, (46 - r) * k, (46 + r) * k, (46 + r) * k), -40f, 80f, false, p)
+                }
+            }
+            else -> {
+                c.drawRoundRect(RectF(38 * k, 18 * k, 54 * k, 52 * k), 8 * k, 8 * k, p)
+                c.drawArc(RectF(28 * k, 34 * k, 64 * k, 70 * k), 0f, 180f, false, p)
+                c.drawLine(46 * k, 70 * k, 46 * k, 78 * k, p)
+                c.drawLine(38 * k, 78 * k, 54 * k, 78 * k, p)
+                if (state == 3) {
+                    p.color = Color.parseColor("#C0392B")
+                    c.drawLine(26 * k, 22 * k, 66 * k, 74 * k, p)
+                }
+            }
+        }
+        if (state == 1 || state == 2) {
+            p.style = Paint.Style.FILL
+            p.color = Color.parseColor(if (state == 1) "#34A46E" else "#F0B429")
+            c.drawCircle(80 * k, 12 * k, 6 * k, p)
         }
     }
 }
@@ -161,6 +231,13 @@ class TruckView(ctx: Context) : View(ctx) {
     var lightsOn = false
         set(v) { field = v; invalidate(); onLightsChanged?.invoke(v) }
     var onLightsChanged: ((Boolean) -> Unit)? = null
+
+    // alertas sobre o desenho: 0 farol apagado, 1 motor quente, 2 pneu baixo, 3 porta aberta
+    private val alertOn = BooleanArray(4)
+    private val alertNames = arrayOf("Farol", "Motor", "Pneu", "Porta")
+    private val alertCols = intArrayOf(Color.parseColor("#E8A317"), Color.parseColor("#D93A3A"), Color.parseColor("#E8A317"), Color.parseColor("#D93A3A"))
+    fun setAlert(i: Int, on: Boolean) { if (i in 0..3) { alertOn[i] = on; invalidate() } }
+    fun anyAlert(): Boolean = alertOn.any { it }
     private var lamps: org.json.JSONArray? = null
     private var longPress = false
     private var downX = 0f
@@ -172,6 +249,7 @@ class TruckView(ctx: Context) : View(ctx) {
                 angle = (angle + 3f) % 360f
                 invalidate()
             }
+            if (anyAlert()) invalidate()
             handler.postDelayed(this, 120)
         }
     }
@@ -306,6 +384,51 @@ class TruckView(ctx: Context) : View(ctx) {
         fr.optJSONArray("t")?.let { a -> for (n in 0 until a.length()) { val p = pt(a, n); glow(c, p[0], p[1], 28 * k, Color.rgb(255, 40, 50), 0.85f * p[2]) } }
     }
 
+    private fun drawAlerts(c: Canvas, fr: org.json.JSONObject?) {
+        if (fr == null) return
+        val h = fr.optJSONArray("h") ?: return
+        val t = fr.optJSONArray("t") ?: return
+        val hv = (h.getJSONArray(0).getDouble(2) + h.getJSONArray(1).getDouble(2)) / 2
+        val hmx = ((h.getJSONArray(0).getDouble(0) + h.getJSONArray(1).getDouble(0)) / 2).toFloat() * width
+        val hmy = ((h.getJSONArray(0).getDouble(1) + h.getJSONArray(1).getDouble(1)) / 2).toFloat() * height
+        val tmx = ((t.getJSONArray(0).getDouble(0) + t.getJSONArray(1).getDouble(0)) / 2).toFloat() * width
+        val tmy = ((t.getJSONArray(0).getDouble(1) + t.getJSONArray(1).getDouble(1)) / 2).toFloat() * height
+        val k = width / 740f
+        val ph = (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 260.0)).toFloat()
+        fun at(f: Float, dy: Float) = floatArrayOf(hmx + (tmx - hmx) * f, hmy + (tmy - hmy) * f + dy * height)
+        val pos = arrayOf(
+            run { val l = pt(h, if (hv > 0.5) 0 else 1); floatArrayOf(l[0], l[1] - 40 * k) },
+            at(0.2f, -0.12f),
+            at(0.78f, 0.27f),
+            at(1.0f, -0.1f)
+        )
+        paint.style = Paint.Style.FILL
+        paint.textAlign = Paint.Align.CENTER
+        for (n in 0..3) {
+            if (!alertOn[n]) continue
+            val x = pos[n][0]
+            val y = pos[n][1]
+            paint.color = alertCols[n]
+            paint.alpha = (255 * (0.35f + 0.65f * ph)).toInt()
+            c.drawCircle(x, y, (25 + 4 * ph) * k, paint)
+            paint.alpha = 255
+            paint.color = Color.WHITE
+            c.drawCircle(x, y, 21 * k, paint)
+            paint.color = alertCols[n]
+            paint.textSize = 28 * k
+            paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            c.drawText("!", x, y + 10 * k, paint)
+            paint.textSize = 15 * k
+            val tw = paint.measureText(alertNames[n])
+            paint.color = Color.parseColor("#E61D2733")
+            c.drawRoundRect(x - tw / 2 - 8 * k, y + 28 * k, x + tw / 2 + 8 * k, y + 50 * k, 10 * k, 10 * k, paint)
+            paint.color = Color.WHITE
+            c.drawText(alertNames[n], x, y + 44 * k, paint)
+            paint.typeface = android.graphics.Typeface.DEFAULT
+        }
+        paint.textAlign = Paint.Align.LEFT
+    }
+
     private fun frame(i: Int): Bitmap? {
         val cached = cache.get(i)
         if (cached != null) return cached
@@ -330,6 +453,7 @@ class TruckView(ctx: Context) : View(ctx) {
                 if (fr != null) drawBeams(c, fr)
                 c.drawBitmap(bmp, null, dst, paint)
                 if (fr != null) drawGlows(c, fr)
+                if (anyAlert()) drawAlerts(c, lamps?.optJSONObject(i))
                 return
             }
         }

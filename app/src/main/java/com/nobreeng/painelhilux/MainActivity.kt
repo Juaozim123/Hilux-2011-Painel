@@ -1,6 +1,14 @@
 package com.nobreeng.painelhilux
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -25,6 +33,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import java.util.TimeZone
 import kotlin.math.abs
 
 /**
@@ -48,6 +57,35 @@ class MainActivity : Activity() {
     private lateinit var cpPanel: LinearLayout
     private lateinit var segM: TextView
     private lateinit var segC: TextView
+    private lateinit var sideNet: SideIcon
+    private lateinit var sideAud: SideIcon
+    private lateinit var sideMic: SideIcon
+    private lateinit var mapCard: FrameLayout
+    private lateinit var musicCard: LinearLayout
+    private lateinit var appsCard: LinearLayout
+    private lateinit var expBtn: TextView
+    private lateinit var playBtn: TextView
+    private lateinit var volPanel: LinearLayout
+    private lateinit var volText: TextView
+    private var mapExpanded = false
+    private var alertStep = 0
+    private val ui = Handler(Looper.getMainLooper())
+    private var netBusy = false
+    private val locListener = object : LocationListener {
+        override fun onLocationChanged(l: Location) {
+            mapCar?.update(true, l.speed * 3.6f, if (l.hasBearing()) l.bearing else (mapCar?.bearing ?: 0f))
+        }
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) { mapCar?.update(false, 0f, 0f) }
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+    }
+    private val poll = object : Runnable {
+        override fun run() {
+            refreshStates()
+            ui.postDelayed(this, 1500)
+        }
+    }
     private lateinit var adapter: AppsAdapter
     private var apps: List<AppEntry> = emptyList()
     private var drawerOpen = false
@@ -78,12 +116,38 @@ class MainActivity : Activity() {
         buildHome()
         buildDrawer()
         setContentView(root)
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 11)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        startGps()
+    }
+
+    private fun startGps() {
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+        try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            lm.removeUpdates(locListener)
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, locListener, Looper.getMainLooper())
+        } catch (e: Exception) { }
     }
 
     override fun onResume() {
         super.onResume()
         apps = AppUtils.listApps(this)
         adapter.update(apps)
+        startGps()
+        ui.post(poll)
+        fixTimeZone(false)
+    }
+
+    override fun onPause() {
+        try { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(locListener) } catch (e: Exception) { }
+        ui.removeCallbacks(poll)
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -198,9 +262,135 @@ class MainActivity : Activity() {
             openSettings(Settings.ACTION_WIFI_SETTINGS); return
         }
         if (!ShellAccess.granted()) { ShellAccess.ask(); toast("Autorize o Painel no Shizuku e toque de novo"); return }
+        if (netBusy) return
+        netBusy = true
+        sideNet.state = 2
         NetRoutine.run(this, { toast(it) }, { ok ->
+            netBusy = false
+            sideNet.state = if (ok) 1 else 0
             toast(if (ok) "Internet conectada ✔" else "Não conectou. Veja se o ponto de acesso do iPhone está ligado")
+            ui.postDelayed({ if (!netBusy) sideNet.state = 0 }, 5000)
         })
+    }
+
+    // ---------- som, microfone, horário, alertas, atualização ----------
+
+    private fun audio() = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private fun refreshStates() {
+        val am = audio()
+        playBtn.text = if (am.isMusicActive) "❚❚" else "▶"
+        volText.text = "Volume " + am.getStreamVolume(AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        sideMic.state = if (am.isMicrophoneMute) 3 else 0
+    }
+
+    private fun toggleVolPanel() {
+        val show = volPanel.visibility != View.VISIBLE
+        volPanel.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            refreshStates()
+            ui.postDelayed({ volPanel.visibility = View.GONE }, 7000)
+        }
+    }
+
+    private fun changeVol(up: Boolean) {
+        audio().adjustStreamVolume(AudioManager.STREAM_MUSIC,
+            if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
+        refreshStates()
+    }
+
+    private fun toggleMic() {
+        val am = audio()
+        try { am.isMicrophoneMute = !am.isMicrophoneMute } catch (e: Exception) { toast("Não consegui mudar o microfone") }
+        refreshStates()
+        toast(if (am.isMicrophoneMute) "Microfone desligado" else "Microfone ligado")
+    }
+
+    /** Com o Shizuku liberado, acerta o fuso para Fortaleza (a multimídia vem no horário da China). */
+    private fun fixTimeZone(force: Boolean) {
+        if (!ShellAccess.granted()) {
+            if (force) toast("Ligue o Shizuku e autorize o Painel para corrigir o horário")
+            return
+        }
+        if (!force && TimeZone.getDefault().id == "America/Fortaleza") return
+        Thread {
+            ShellAccess.run("settings put global auto_time_zone 0; service call alarm 3 s16 America/Fortaleza; settings put global auto_time 1")
+            ui.post { if (force) toast("Horário ajustado para Fortaleza (UTC-3)") }
+        }.start()
+    }
+
+    private fun testAlerts() {
+        alertStep = (alertStep + 1) % 6
+        for (i in 0..3) truck.setAlert(i, alertStep == 5 || alertStep == i + 1)
+        toast(when (alertStep) {
+            1 -> "Alerta: farol apagado"
+            2 -> "Alerta: motor quente"
+            3 -> "Alerta: pneu baixo"
+            4 -> "Alerta: porta aberta"
+            5 -> "Todos os alertas"
+            else -> "Alertas desligados"
+        })
+    }
+
+    private fun checkUpdate() {
+        toast("Procurando versão nova…")
+        Thread {
+            val info = Updater.latest()
+            val cur = Updater.current(this)
+            ui.post {
+                if (info == null) { toast("Não consegui consultar o GitHub. Veja a internet"); return@post }
+                if (info.tag <= cur) { toast("Você já está na última versão (1.$cur)"); return@post }
+                AlertDialog.Builder(this)
+                    .setTitle("Nova versão disponível")
+                    .setMessage("Versão 1." + info.tag + " (instalada: 1." + cur + "). Baixar e instalar agora?")
+                    .setPositiveButton("Baixar e instalar") { _, _ -> doUpdate(info) }
+                    .setNegativeButton("Agora não", null)
+                    .show()
+            }
+        }.start()
+    }
+
+    private fun doUpdate(info: Updater.Info) {
+        if (!ShellAccess.granted() && !packageManager.canRequestPackageInstalls()) {
+            toast("Permita instalar apps do Painel e toque em Atualizar de novo")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (e: Exception) { }
+            return
+        }
+        toast("Baixando a versão 1." + info.tag + "…")
+        Thread {
+            val f = Updater.download(this, info.url)
+            if (f == null) { ui.post { toast("Falhou o download") }; return@Thread }
+            val msg = Updater.install(this, f)
+            ui.post { toast(msg) }
+        }.start()
+    }
+
+    private fun setExpanded(v: Boolean) {
+        mapExpanded = v
+        fun place(view: View, l: Int, t: Int, w: Int, h: Int) {
+            val p = view.layoutParams as FrameLayout.LayoutParams
+            p.leftMargin = d(l); p.topMargin = d(t); p.width = d(w); p.height = d(h)
+            view.layoutParams = p
+        }
+        if (v) {
+            place(mapCard, 40, 356, 644, 340)
+            place(musicCard, 702, 356, 270, 340)
+            place(appsCard, 990, 356, 250, 340)
+            truck.pivotX = truck.width / 2f
+            truck.pivotY = 0f
+            truck.animate().scaleX(0.62f).scaleY(0.62f).setDuration(220).start()
+            sideNet.visibility = View.INVISIBLE; sideAud.visibility = View.INVISIBLE; sideMic.visibility = View.INVISIBLE
+            volPanel.visibility = View.GONE
+        } else {
+            place(mapCard, 40, 480, 470, 216)
+            place(musicCard, 528, 480, 380, 216)
+            place(appsCard, 926, 480, 314, 216)
+            truck.animate().scaleX(1f).scaleY(1f).setDuration(220).start()
+            sideNet.visibility = View.VISIBLE; sideAud.visibility = View.VISIBLE; sideMic.visibility = View.VISIBLE
+        }
+        expBtn.text = if (v) "⤡ Recolher" else "⤢ Expandir"
     }
 
     private fun openTether() {
@@ -273,12 +463,15 @@ class MainActivity : Activity() {
 
         // Chave Multimídia | CarPlay
         val seg = LinearLayout(this)
+        seg.orientation = LinearLayout.VERTICAL
         seg.background = bg(Color.parseColor("#C7FFFFFF"), 26)
         seg.setPadding(d(4), d(4), d(4), d(4))
         segM = text("Multimídia", 21, Color.WHITE)
         segC = text("CarPlay", 21, Color.WHITE)
-        segM.setPadding(d(28), d(8), d(28), d(8))
-        segC.setPadding(d(28), d(8), d(28), d(8))
+        segM.setPadding(d(18), d(10), d(18), d(10))
+        segC.setPadding(d(18), d(10), d(18), d(10))
+        segM.gravity = Gravity.CENTER
+        segC.gravity = Gravity.CENTER
         segM.setOnClickListener { setMode(false) }
         segC.setOnClickListener {
             setMode(true)
@@ -286,15 +479,14 @@ class MainActivity : Activity() {
         }
         seg.addView(segM)
         seg.addView(segC)
-        val sp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-        sp.topMargin = d(58)
-        root.addView(seg, sp)
+        root.addView(seg, lp(WRAP, WRAP, d(28), d(112)))
         setMode(false)
 
-        // Botões laterais
-        sideButton("📶", "Internet", 70) { connectInternet() }
-        sideButton("🔊", "Som", 176) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
-        sideButton("🎤", "Microfone", 282) { AppUtils.launch(this, AppUtils.find(apps, "Car Settings")) }
+        // Botões laterais (só ícone)
+        sideNet = sideButton(0, 76) { connectInternet() }
+        sideAud = sideButton(1, 184) { toggleVolPanel() }
+        sideMic = sideButton(2, 292) { toggleMic() }
+        buildVolPanel()
 
         // Cartões
         buildMapCard()
@@ -302,31 +494,72 @@ class MainActivity : Activity() {
         buildAppsCard()
     }
 
-    private fun sideButton(emoji: String, label: String, top: Int, action: () -> Unit) {
-        val b = LinearLayout(this)
-        b.orientation = LinearLayout.VERTICAL
-        b.gravity = Gravity.CENTER
+    private fun sideButton(kind: Int, top: Int, action: () -> Unit): SideIcon {
+        val b = FrameLayout(this)
         b.background = bg(Color.parseColor("#BFFFFFFF"), 26)
-        b.addView(text(emoji, 34, Color.BLACK))
-        b.addView(text(label, 14, SUB))
+        val ic = SideIcon(this, kind)
+        b.addView(ic, FrameLayout.LayoutParams(d(64), d(64), Gravity.CENTER))
         b.setOnClickListener { action() }
-        root.addView(b, lp(d(92), d(92), d(1158), d(top)))
+        root.addView(b, lp(d(92), d(92), d(1160), d(top)))
+        return ic
+    }
+
+    private fun buildVolPanel() {
+        volPanel = LinearLayout(this)
+        volPanel.orientation = LinearLayout.VERTICAL
+        volPanel.background = bg(Color.parseColor("#F2FFFFFF"), 24)
+        volPanel.setPadding(d(18), d(14), d(18), d(14))
+        volPanel.visibility = View.GONE
+        volText = text("Volume", 22, TEXT, true)
+        volText.gravity = Gravity.CENTER
+        volPanel.addView(volText, LinearLayout.LayoutParams(MATCH, WRAP))
+        val row = LinearLayout(this)
+        row.gravity = Gravity.CENTER
+        row.addView(roundBtn("−", 56, false) { changeVol(false) })
+        row.addView(roundBtn("+", 56, true) { changeVol(true) })
+        volPanel.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        val eq = text("Equalizador", 20, TEXT)
+        eq.gravity = Gravity.CENTER
+        eq.background = bg(Color.parseColor("#EEF2F9"), 16)
+        eq.setPadding(d(12), d(10), d(12), d(10))
+        eq.setOnClickListener { AppUtils.launch(this, AppUtils.find(apps, "Dsp")) }
+        val ep = LinearLayout.LayoutParams(MATCH, WRAP)
+        ep.topMargin = d(8)
+        volPanel.addView(eq, ep)
+        root.addView(volPanel, lp(d(240), d(190), d(906), d(176)))
     }
 
     private fun buildMapCard() {
         val card = FrameLayout(this)
         mapCar = MapCardView(this)
         card.addView(mapCar, FrameLayout.LayoutParams(MATCH, MATCH))
-        val lbl = text("●  Google Maps", 17, SUB)
+        val lbl = text("●  GPS", 17, SUB)
         lbl.background = bg(Color.parseColor("#E6FFFFFF"), 14)
         lbl.setPadding(d(12), d(4), d(12), d(4))
         card.addView(lbl, lp(WRAP, WRAP, d(14), d(12)))
-        val hint = text("Toque para abrir o mapa", 18, TEXT)
-        hint.background = bg(Color.parseColor("#E6FFFFFF"), 18)
-        hint.setPadding(d(14), d(8), d(14), d(8))
-        card.addView(hint, lp(WRAP, WRAP, d(14), d(160)))
-        card.setOnClickListener { AppUtils.launch(this, AppUtils.find(apps, "Maps", "Mapas")) }
+
+        val bar = LinearLayout(this)
+        bar.gravity = Gravity.END
+        expBtn = text("⤢ Expandir", 16, TEXT)
+        expBtn.background = bg(Color.parseColor("#F2FFFFFF"), 16)
+        expBtn.setPadding(d(14), d(7), d(14), d(7))
+        expBtn.setOnClickListener { setExpanded(!mapExpanded) }
+        val g = text("Abrir no Google", 16, Color.WHITE)
+        g.background = bg(ACCENT, 16)
+        g.setPadding(d(14), d(7), d(14), d(7))
+        g.setOnClickListener { AppUtils.launch(this, AppUtils.find(apps, "Maps", "Mapas")) }
+        val gp = LinearLayout.LayoutParams(WRAP, WRAP)
+        gp.leftMargin = d(8)
+        bar.addView(expBtn)
+        bar.addView(g, gp)
+        val bp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
+        bp.topMargin = d(10)
+        bp.rightMargin = d(12)
+        card.addView(bar, bp)
+
+        card.setOnClickListener { setExpanded(!mapExpanded) }
         clipRound(card, 26)
+        mapCard = card
         root.addView(card, lp(d(470), d(216), d(40), d(480)))
     }
 
@@ -335,7 +568,7 @@ class MainActivity : Activity() {
         b.gravity = Gravity.CENTER
         b.background = oval(Color.parseColor(if (primary) "#2F6FC0" else "#E6EBF5"))
         val p = LinearLayout.LayoutParams(d(size), d(size))
-        p.setMargins(d(11), 0, d(11), 0)
+        p.setMargins(d(6), 0, d(6), 0)
         b.layoutParams = p
         b.setOnClickListener { action() }
         return b
@@ -350,11 +583,16 @@ class MainActivity : Activity() {
         card.addView(text("Controla o player do iPhone", 17, SUB))
         val row = LinearLayout(this)
         row.gravity = Gravity.CENTER
-        row.addView(roundBtn("◀◀", 58, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) })
-        row.addView(roundBtn("▶ ❚❚", 74, true) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) })
-        row.addView(roundBtn("▶▶", 58, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) })
+        row.addView(roundBtn("◀◀", 52, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) })
+        playBtn = roundBtn("▶", 68, true) {
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            ui.postDelayed({ refreshStates() }, 700)
+        }
+        row.addView(playBtn)
+        row.addView(roundBtn("▶▶", 52, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) })
         card.addView(row, LinearLayout.LayoutParams(MATCH, 0, 1f))
         clipRound(card, 26)
+        musicCard = card
         root.addView(card, lp(d(380), d(216), d(528), d(480)))
     }
 
@@ -420,6 +658,7 @@ class MainActivity : Activity() {
         card.addView(r1, LinearLayout.LayoutParams(MATCH, 0, 1f))
         card.addView(r2, LinearLayout.LayoutParams(MATCH, 0, 1f))
         clipRound(card, 26)
+        appsCard = card
         root.addView(card, lp(d(314), d(216), d(926), d(480)))
     }
 
@@ -468,6 +707,9 @@ class MainActivity : Activity() {
         addRow("Ajustes do carro") { AppUtils.launch(this, AppUtils.find(apps, "Car Settings")) }
         addRow("Carro original") { AppUtils.launch(this, AppUtils.find(apps, "Original Car")) }
         addRow("Sistema Android") { openSettings(Settings.ACTION_SETTINGS) }
+        addRow("Atualizar versão") { checkUpdate() }
+        addRow("Corrigir horário") { fixTimeZone(true) }
+        addRow("Testar alertas") { closeDrawer(); testAlerts() }
         drawer.addView(panel, lp(d(340), d(540), d(900), d(130)))
 
         root.addView(drawer, FrameLayout.LayoutParams(MATCH, MATCH))
