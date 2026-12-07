@@ -538,7 +538,7 @@ class RailIcon(ctx: Context, private val kind: Int) : View(ctx) {
             }
             2 -> {
                 path.moveTo(3.5f, 11f); path.lineTo(12f, 4f); path.lineTo(20.5f, 11f)
-                path.moveTo(6f, 9.5f); path.lineTo(6f, 19.5f); path.lineTo(18f, 19.5f); path.lineTo(18f, 9.5)
+                path.moveTo(6f, 9.5f); path.lineTo(6f, 19.5f); path.lineTo(18f, 19.5f); path.lineTo(18f, 9.5f)
                 c.drawPath(path, p)
             }
             3 -> {

@@ -1170,8 +1170,8 @@ class MainActivity : Activity() {
                 SPage("TPMS") { listOf(
                     sec("Pressão dos pneus (TPMS)"),
                     nav("Categoria", "Sem CANBUS"),
-                    nav("Pressão mínima", prefs.getString("pmin", "29.0")) { pickNumber("Pressão mínima", "pmin", arrayOf("26.0", "27.0", "28.0", "29.0", "30.0", "32.0")) },
-                    nav("Pressão máxima", prefs.getString("pmax", "50.8")) { pickNumber("Pressão máxima", "pmax", arrayOf("40.0", "45.0", "50.8", "55.0")) },
+                    nav("Pressão mínima", (prefs.getString("pmin", "29.0") ?: "29.0")) { pickNumber("Pressão mínima", "pmin", arrayOf("26.0", "27.0", "28.0", "29.0", "30.0", "32.0")) },
+                    nav("Pressão máxima", (prefs.getString("pmax", "50.8") ?: "50.8")) { pickNumber("Pressão máxima", "pmax", arrayOf("40.0", "45.0", "50.8", "55.0")) },
                     seg("Unidade", "tpmsunit", arrayOf("BAR", "KPA", "PSI")),
                     sec("Trocar sensor TPMS"),
                     nav("Sensor FL", "Dianteiro esquerdo"), nav("Sensor FR", "Dianteiro direito"),
