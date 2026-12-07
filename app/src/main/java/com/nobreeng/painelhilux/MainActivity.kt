@@ -106,6 +106,7 @@ class MainActivity : Activity() {
             refreshStates()
             applyDayNight()
             syncHeadlamp()
+            syncReverse()
             ui.postDelayed(this, 1500)
         }
     }
@@ -250,6 +251,24 @@ class MainActivity : Activity() {
 
     // O aparelho (XY) grava o estado do farol em Settings.System "Headlamp" (visto no diagnóstico)
     private var lastHead: Boolean? = null
+    private lateinit var reverseTag: TextView
+
+    // Marcha à ré: o aparelho (XY) liga sys.xy.backcar.status = 1 quando a ré é engatada
+    private fun sysProp(k: String): String? {
+        try {
+            val c = Class.forName("android.os.SystemProperties")
+            return c.getMethod("get", String::class.java, String::class.java).invoke(null, k, "") as String
+        } catch (e: Throwable) { }
+        return try {
+            val p = Runtime.getRuntime().exec(arrayOf("getprop", k))
+            p.inputStream.bufferedReader().readText().trim()
+        } catch (e: Throwable) { null }
+    }
+
+    private fun syncReverse() {
+        val on = sysProp("sys.xy.backcar.status") == "1"
+        reverseTag.visibility = if (on) View.VISIBLE else View.GONE
+    }
 
     private fun headlamp(): Boolean? {
         val v = try { Settings.System.getString(contentResolver, "Headlamp") } catch (e: Exception) { null } ?: return null
@@ -646,6 +665,11 @@ class MainActivity : Activity() {
         root.addView(heroCard, lp(d(816), d(380), d(440), d(64)))
         truck = TruckView(this)
         root.addView(truck, lp(d(776), d(360), d(460), d(74)))
+        reverseTag = text("RÉ ENGATADA", 22, Color.WHITE, true)
+        reverseTag.background = bg(Color.parseColor("#D93A3A"), 18)
+        reverseTag.setPadding(d(22), d(8), d(22), d(8))
+        reverseTag.visibility = View.GONE
+        root.addView(reverseTag, lp(WRAP, WRAP, d(460) + d(776) / 2 - d(95), d(88)))
         truck.onLightsChanged = { on -> mapCar?.lightsOn = on }
 
         // Painel do CarPlay (aparece no modo CarPlay)
