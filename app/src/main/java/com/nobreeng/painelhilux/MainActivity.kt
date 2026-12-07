@@ -61,6 +61,8 @@ class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var truck: TruckView
     private var mapCar: MapCardView? = null
+    private var osm: org.osmdroid.views.MapView? = null
+    private var osmFixed = false
     private lateinit var drawer: FrameLayout
     private lateinit var cpPanel: LinearLayout
     private lateinit var segM: TextView
@@ -89,6 +91,10 @@ class MainActivity : Activity() {
         override fun onLocationChanged(l: Location) {
             speedTv.text = (l.speed * 3.6f).toInt().toString()
             mapCar?.update(true, l.speed * 3.6f, if (l.hasBearing()) l.bearing else (mapCar?.bearing ?: 0f))
+            osm?.let {
+                if (!osmFixed) { it.controller.setZoom(17.0); osmFixed = true }
+                it.controller.setCenter(org.osmdroid.util.GeoPoint(l.latitude, l.longitude))
+            }
         }
         override fun onProviderEnabled(provider: String) {}
         override fun onProviderDisabled(provider: String) { mapCar?.update(false, 0f, 0f); speedTv.text = "0" }
@@ -177,10 +183,12 @@ class MainActivity : Activity() {
         startGps()
         ui.post(poll)
         ui.post(lyricTick)
+        osm?.onResume()
         fixTimeZone(false)
     }
 
     override fun onPause() {
+        osm?.onPause()
         try { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(locListener) } catch (e: Exception) { }
         ui.removeCallbacks(poll)
         ui.removeCallbacks(lyricTick)
@@ -723,6 +731,21 @@ class MainActivity : Activity() {
     private fun buildMapCard() {
         val card = FrameLayout(this)
         mapCar = MapCardView(this)
+        try {
+            val cfg = org.osmdroid.config.Configuration.getInstance()
+            cfg.userAgentValue = packageName
+            cfg.osmdroidBasePath = java.io.File(cacheDir, "osm")
+            cfg.osmdroidTileCache = java.io.File(cacheDir, "osm/tiles")
+            val mv = StaticMap(this)
+            mv.setTileSource(org.osmdroid.tileprovider.tilesource.TileSourceFactory.MAPNIK)
+            mv.setMultiTouchControls(false)
+            mv.zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+            mv.controller.setZoom(16.0)
+            mv.controller.setCenter(org.osmdroid.util.GeoPoint(-3.7319, -38.5267))
+            card.addView(mv, FrameLayout.LayoutParams(MATCH, MATCH))
+            osm = mv
+            mapCar!!.overlay = true
+        } catch (e: Throwable) { }
         card.addView(mapCar, FrameLayout.LayoutParams(MATCH, MATCH))
         val lbl = text("●  GPS", 17, SUB)
         lbl.background = bg(Color.parseColor("#E6FFFFFF"), 14)

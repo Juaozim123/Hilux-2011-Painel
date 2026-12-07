@@ -65,6 +65,7 @@ class MapCardView(ctx: Context) : View(ctx) {
     private var carBmp: Bitmap? = null
     var lightsOn = false
         set(v) { field = v; invalidate() }
+    var overlay = false
     var gps = false
     var speed = 0f
     var bearing = 0f
@@ -77,6 +78,7 @@ class MapCardView(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val sx = width / 680f
         val sy = height / 340f
+        if (!overlay) {
         c.drawColor(Color.parseColor("#E9EEF0"))
 
         p.style = Paint.Style.FILL
@@ -118,6 +120,11 @@ class MapCardView(ctx: Context) : View(ctx) {
         p.style = Paint.Style.FILL
         p.color = Color.parseColor("#332F6FC0")
         c.drawCircle(340 * sx, 170 * sy, 26 * sx, p)
+        } else {
+            p.style = Paint.Style.FILL
+            p.color = Color.parseColor("#332F6FC0")
+            c.drawCircle(340 * sx, 170 * sy, 26 * sx, p)
+        }
         if (lightsOn) {
             val beam = Path()
             beam.moveTo(331 * sx, 146 * sy); beam.lineTo(312 * sx, 66 * sy)
