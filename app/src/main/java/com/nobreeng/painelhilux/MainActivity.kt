@@ -17,6 +17,12 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.content.ComponentName
+import android.os.SystemClock
 import android.os.Bundle
 import android.provider.Settings
 import android.util.TypedValue
@@ -67,6 +73,12 @@ class MainActivity : Activity() {
     private lateinit var appsCard: LinearLayout
     private lateinit var expBtn: TextView
     private lateinit var playBtn: TextView
+    private lateinit var musicTitle: TextView
+    private lateinit var musicArtist: TextView
+    private lateinit var musicLyric: TextView
+    private var lyricLines: List<Lyrics.Line> = emptyList()
+    private var lastTrack = ""
+    private var ctrl: MediaController? = null
     private lateinit var volPanel: LinearLayout
     private lateinit var volText: TextView
     private var mapExpanded = false
@@ -164,12 +176,14 @@ class MainActivity : Activity() {
         adapter.update(apps)
         startGps()
         ui.post(poll)
+        ui.post(lyricTick)
         fixTimeZone(false)
     }
 
     override fun onPause() {
         try { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(locListener) } catch (e: Exception) { }
         ui.removeCallbacks(poll)
+        ui.removeCallbacks(lyricTick)
         super.onPause()
     }
 
@@ -341,8 +355,70 @@ class MainActivity : Activity() {
         navPlay.kind = if (am.isMusicActive) 14 else 11
         navPlay.invalidate()
         navSub.text = if (am.isMusicActive) "Tocando" else "Parado"
+        refreshMusic()
         volText.text = "Volume " + am.getStreamVolume(AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         sideMic.state = if (am.isMicrophoneMute) 3 else 0
+    }
+
+    // ---------- música de verdade (título, artista e letra) ----------
+    private fun listenerOk(): Boolean {
+        val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+        return flat.contains(packageName)
+    }
+
+    private fun activeController(): MediaController? {
+        if (!listenerOk()) return null
+        return try {
+            val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+            val l = msm.getActiveSessions(ComponentName(this, MusicListener::class.java))
+            l.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: l.firstOrNull()
+        } catch (e: Exception) { null }
+    }
+
+    private fun refreshMusic() {
+        val c = activeController()
+        ctrl = c
+        if (c == null) {
+            musicTitle.text = "Música"
+            musicArtist.text = if (listenerOk()) "Nenhum player ativo" else "Toque aqui para liberar a música"
+            musicLyric.text = ""
+            navTitle.text = "Música"
+            lyricLines = emptyList(); lastTrack = ""
+            return
+        }
+        val md = c.metadata
+        val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+        val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+        val playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
+        musicTitle.text = if (title.isEmpty()) "Música" else title
+        musicArtist.text = if (artist.isEmpty()) (if (playing) "Tocando" else "Parado") else artist
+        navTitle.text = if (title.isEmpty()) "Música" else title
+        navSub.text = if (artist.isEmpty()) (if (playing) "Tocando" else "Parado") else artist
+        val key = "$artist|$title"
+        if (key != lastTrack) {
+            lastTrack = key
+            lyricLines = emptyList()
+            musicLyric.text = ""
+            if (title.isNotEmpty() && artist.isNotEmpty() && prefs.getBoolean("lyrics", true)) {
+                Thread {
+                    val l = Lyrics.fetch(artist, title)
+                    ui.post { if (lastTrack == key) lyricLines = l }
+                }.start()
+            }
+        }
+    }
+
+    private val lyricTick = object : Runnable {
+        override fun run() {
+            val c = ctrl
+            val st = c?.playbackState
+            if (c != null && st != null && lyricLines.isNotEmpty()) {
+                var pos = st.position
+                if (st.state == PlaybackState.STATE_PLAYING) pos += ((SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
+                musicLyric.text = Lyrics.at(lyricLines, pos)
+            }
+            ui.postDelayed(this, 500)
+        }
     }
 
     private fun toggleVolPanel() {
@@ -694,8 +770,23 @@ class MainActivity : Activity() {
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(d(20), d(18), d(20), d(18))
         card.background = bg(CARD, 26)
-        card.addView(text("Música", 28, TEXT, true))
-        card.addView(text("Controla o player do iPhone", 17, SUB))
+        musicTitle = text("Música", 26, TEXT, true)
+        musicTitle.maxLines = 1
+        musicTitle.ellipsize = android.text.TextUtils.TruncateAt.END
+        card.addView(musicTitle)
+        musicArtist = text("Controla o player do iPhone", 17, SUB)
+        musicArtist.maxLines = 1
+        musicArtist.ellipsize = android.text.TextUtils.TruncateAt.END
+        card.addView(musicArtist)
+        musicLyric = text("", 16, ACCENT)
+        musicLyric.maxLines = 1
+        musicLyric.ellipsize = android.text.TextUtils.TruncateAt.END
+        card.addView(musicLyric)
+        card.setOnClickListener {
+            if (!listenerOk()) {
+                try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (e: Exception) { toast("Abra Ajustes > Notificações > Acesso") }
+            }
+        }
         val row = LinearLayout(this)
         row.gravity = Gravity.CENTER
         row.addView(roundBtn("◀◀", 52, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) })
@@ -955,6 +1046,7 @@ class MainActivity : Activity() {
     private val NAV_SLOTS = 5
     private lateinit var navPlay: RailIcon
     private lateinit var navSub: TextView
+    private lateinit var navTitle: TextView
     private lateinit var navBar: LinearLayout
     private lateinit var navHandle: View
     private var navHidden = false
@@ -1062,8 +1154,13 @@ class MainActivity : Activity() {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(d(14), 0, 0, 0)
-        col.addView(text("Música", 18, TEXT))
+        navTitle = text("Música", 18, TEXT)
+        navTitle.maxLines = 1
+        navTitle.ellipsize = android.text.TextUtils.TruncateAt.END
+        col.addView(navTitle)
         navSub = text("Parado", 15, SUB)
+        navSub.maxLines = 1
+        navSub.ellipsize = android.text.TextUtils.TruncateAt.END
         col.addView(navSub)
         mp.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
         navPlay = RailIcon(this, 11)
@@ -1325,6 +1422,12 @@ class MainActivity : Activity() {
                 SPage("Equalizador") { listOf(
                     sec("Equalizador"),
                     nav("Abrir equalizador", "DspSetting", open("Dsp"))) },
+                SPage("Música") { listOf(
+                    sec("Música que está tocando"),
+                    nav("Acesso à música", if (listenerOk()) "Liberado" else "Toque para liberar") {
+                        try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (e: Exception) { toast("Abra Ajustes > Notificações > Acesso") }
+                    },
+                    tog("Mostrar letra (precisa de internet)", "lyrics", true)) },
                 SPage("Microfone") { listOf(
                     sec("Microfone"),
                     tog("Microfone ligado", "@mic", true)) }
