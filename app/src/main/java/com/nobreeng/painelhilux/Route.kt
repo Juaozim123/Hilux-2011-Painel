@@ -33,14 +33,12 @@ object Route {
         } catch (e: Exception) { null }
     }
 
-    /** Aceita "lat,lon" direto ou procura o endereço perto de [nearLat],[nearLon]. */
-    fun geocode(text: String, nearLat: Double, nearLon: Double): DoubleArray? {
-        val m = Regex("^\\s*(-?\\d+(\\.\\d+)?)\\s*,\\s*(-?\\d+(\\.\\d+)?)\\s*$").find(text)
-        if (m != null) return doubleArrayOf(m.groupValues[1].toDouble(), m.groupValues[3].toDouble())
-        val dv = 0.6
-        val box = (nearLon - dv).toString() + "," + (nearLat + dv) + "," + (nearLon + dv) + "," + (nearLat - dv)
-        val u = "https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=" +
-            URLEncoder.encode(text, "UTF-8") + "&viewbox=" + box
+    private fun nominatim(q: String, nearLat: Double, nearLon: Double, local: Boolean): DoubleArray? {
+        var u = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + URLEncoder.encode(q, "UTF-8")
+        if (local) {
+            val dv = 1.0
+            u += "&countrycodes=br&viewbox=" + (nearLon - dv) + "," + (nearLat + dv) + "," + (nearLon + dv) + "," + (nearLat - dv)
+        }
         val body = get(u) ?: return null
         return try {
             val a = org.json.JSONArray(body)
@@ -49,6 +47,43 @@ object Route {
                 doubleArrayOf(o.getString("lat").toDouble(), o.getString("lon").toDouble())
             }
         } catch (e: Exception) { null }
+    }
+
+    private fun photon(q: String, nearLat: Double, nearLon: Double): DoubleArray? {
+        val u = "https://photon.komoot.io/api/?limit=1&lat=" + nearLat + "&lon=" + nearLon + "&q=" + URLEncoder.encode(q, "UTF-8")
+        val body = get(u) ?: return null
+        return try {
+            val f = JSONObject(body).getJSONArray("features")
+            if (f.length() == 0) null else {
+                val c = f.getJSONObject(0).getJSONObject("geometry").getJSONArray("coordinates")
+                doubleArrayOf(c.getDouble(1), c.getDouble(0))
+            }
+        } catch (e: Exception) { null }
+    }
+
+    /** Aceita "lat,lon" direto; senão tenta Geocoder do Android (Google) e depois OpenStreetMap. */
+    fun geocode(ctx: android.content.Context, text: String, nearLat: Double, nearLon: Double): DoubleArray? {
+        val m = Regex("^\\s*(-?\\d+(\\.\\d+)?)\\s*,\\s*(-?\\d+(\\.\\d+)?)\\s*$").find(text)
+        if (m != null) return doubleArrayOf(m.groupValues[1].toDouble(), m.groupValues[3].toDouble())
+        val q = text.trim()
+        try {
+            if (android.location.Geocoder.isPresent()) {
+                val g = android.location.Geocoder(ctx, java.util.Locale("pt", "BR"))
+                @Suppress("DEPRECATION")
+                val l = g.getFromLocationName(q, 1, nearLat - 1.0, nearLon - 1.0, nearLat + 1.0, nearLon + 1.0)
+                if (l != null && l.isNotEmpty()) return doubleArrayOf(l[0].latitude, l[0].longitude)
+            }
+        } catch (e: Exception) { }
+        nominatim(q, nearLat, nearLon, true)?.let { return it }
+        nominatim(q, nearLat, nearLon, false)?.let { return it }
+        photon(q, nearLat, nearLon)?.let { return it }
+        // tenta de novo sem número/complemento: "Rua X, 123, apto 4" -> "Rua X"
+        val simple = q.split(",").take(1).joinToString("").replace(Regex("\\d+"), "").trim()
+        if (simple.length > 4 && simple != q) {
+            nominatim(simple + ", " + q.split(",").drop(2).joinToString(","), nearLat, nearLon, true)?.let { return it }
+            photon(simple, nearLat, nearLon)?.let { return it }
+        }
+        return null
     }
 
     fun route(from: DoubleArray, to: DoubleArray, tomtomKey: String): RouteInfo? {

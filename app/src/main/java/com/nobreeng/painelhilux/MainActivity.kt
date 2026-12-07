@@ -985,11 +985,11 @@ class MainActivity : Activity() {
         if (l == null) { etaText.text = "Sem sinal de GPS"; return }
         val key = prefs.getString("tomtom_key", "") ?: ""
         Thread {
-            val to = Route.geocode(dest, l.latitude, l.longitude)
+            val to = Route.geocode(this, dest, l.latitude, l.longitude)
             val r = if (to == null) null else Route.route(doubleArrayOf(l.latitude, l.longitude), to, key)
             ui.post {
                 if (dest != routeDest) return@post
-                if (to == null) { etaText.text = "Endereço não encontrado"; return@post }
+                if (to == null) { etaText.text = "Não achei: " + dest.take(40); return@post }
                 if (r == null) { etaText.text = "Sem internet para a rota"; return@post }
                 drawRoute(r, l)
                 val km = String.format(java.util.Locale("pt", "BR"), "%.1f km", r.meters / 1000.0)
