@@ -120,6 +120,7 @@ class MainActivity : Activity() {
         buildDrawer()
         buildSettingsScreen()
         val shell = FrameLayout(this)
+        shellView = shell
         shell.setBackgroundColor(Color.parseColor("#E4EAF3"))
         shell.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
         val navH = d(NAV)
@@ -137,6 +138,7 @@ class MainActivity : Activity() {
         shell.addView(nightOverlay, 1, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(shell)
         applyDayNight()
+        applyBackground()
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 11)
         }
@@ -217,6 +219,7 @@ class MainActivity : Activity() {
 
     // ---------- dia e noite: Automático (por horário), Dia ou Noite ----------
     private lateinit var nightOverlay: View
+    private var shellView: FrameLayout? = null
     private var isNight = false
 
     private fun applyDayNight() {
@@ -1152,6 +1155,69 @@ class MainActivity : Activity() {
 
     private fun appName(i: Int) = navApp(i)?.label ?: "Toque para escolher"
 
+    // ---------- PIP: abre o app numa janela flutuante (quando o Android da multimídia permite) ----------
+    private fun pipApp(i: Int): AppEntry? {
+        val k = prefs.getString("pip$i", null) ?: return null
+        return apps.firstOrNull { appKey(it) == k }
+    }
+
+    private fun pipName(i: Int) = pipApp(i)?.label ?: "Toque para escolher"
+
+    private fun pickPipApp(i: Int) {
+        val hid = hidSet()
+        val list = apps.filter { !hid.contains(appKey(it)) }
+        AlertDialog.Builder(this).setTitle("App do PIP " + (i + 1))
+            .setItems(list.map { it.label }.toTypedArray()) { _, w ->
+                prefs.edit().putString("pip$i", appKey(list[w])).apply()
+                renderSettings()
+            }.show()
+    }
+
+    private fun openPip(i: Int) {
+        val a = pipApp(i)
+        if (a == null) { pickPipApp(i); return }
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels * 2 / 5
+        val h = dm.heightPixels * 2 / 5
+        val r = Rect(dm.widthPixels - w - d(20), dm.heightPixels - h - d(NAV) - d(20), dm.widthPixels - d(20), dm.heightPixels - d(NAV) - d(20))
+        val it = Intent(Intent.ACTION_MAIN)
+        it.addCategory(Intent.CATEGORY_LAUNCHER)
+        it.setClassName(a.pkg, a.cls)
+        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        try {
+            val o = android.app.ActivityOptions.makeBasic().setLaunchBounds(r)
+            closeSettingsScreen()
+            startActivity(it, o.toBundle())
+            toast("Abrindo " + a.label + " em janela (se o sistema permitir)")
+        } catch (e: Exception) {
+            toast("Não consegui abrir " + a.label)
+        }
+    }
+
+    // ---------- fundo da tela inicial ----------
+    private val bgNames = arrayOf("Azul claro", "Cinza claro", "Branco", "Verde suave", "Areia")
+    private val bgColors = arrayOf(
+        intArrayOf(Color.parseColor("#E4EAF3"), Color.parseColor("#EDF1F7")),
+        intArrayOf(Color.parseColor("#E6E8EC"), Color.parseColor("#F0F1F4")),
+        intArrayOf(Color.parseColor("#F2F4F8"), Color.parseColor("#FAFBFD")),
+        intArrayOf(Color.parseColor("#E1EBE4"), Color.parseColor("#EDF4EF")),
+        intArrayOf(Color.parseColor("#EBE5DA"), Color.parseColor("#F4F0E8")))
+
+    private fun applyBackground() {
+        val n = prefs.getString("bgname", bgNames[0]) ?: bgNames[0]
+        val c = bgColors[bgNames.indexOf(n).coerceAtLeast(0)]
+        root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, c)
+        shellView?.setBackgroundColor(c[0])
+    }
+
+    private fun pickBackground() {
+        AlertDialog.Builder(this).setTitle("Fundo da tela inicial").setItems(bgNames) { _, w ->
+            prefs.edit().putString("bgname", bgNames[w]).apply()
+            applyBackground()
+            renderSettings()
+        }.show()
+    }
+
     private fun pickNumber(title: String, key: String, opts: Array<String>) {
         AlertDialog.Builder(this).setTitle(title).setItems(opts) { _, w ->
             prefs.edit().putString(key, opts[w]).apply(); renderSettings()
@@ -1204,7 +1270,13 @@ class MainActivity : Activity() {
                     nav("Pasta Carro", "") { closeSettingsScreen(); tab = 2; refreshApps(); openDrawer() }) },
                 SPage("PIP") { listOf(
                     sec("Janela flutuante (PIP)"),
-                    soon("App PIP 1"), soon("App PIP 2"), soon("App PIP 3"),
+                    nav("App PIP 1", pipName(0)) { pickPipApp(0) },
+                    nav("App PIP 2", pipName(1)) { pickPipApp(1) },
+                    nav("App PIP 3", pipName(2)) { pickPipApp(2) },
+                    sec("Abrir agora"),
+                    nav("Abrir PIP 1", "") { openPip(0) },
+                    nav("Abrir PIP 2", "") { openPip(1) },
+                    nav("Abrir PIP 3", "") { openPip(2) },
                     sec("PIP duplo"),
                     tog("Ativar PIP duplo", "dualpip", false)) },
                 SPage("Dia/Noite") { listOf(
@@ -1212,7 +1284,7 @@ class MainActivity : Activity() {
                     seg("Modo", "daynight", arrayOf("Automático", "Farol", "Dia", "Noite"))) },
                 SPage("Fundo") { listOf(
                     sec("Fundo da tela inicial"),
-                    nav("Fundo atual", "Liso claro"),
+                    nav("Fundo atual", prefs.getString("bgname", "Azul claro") ?: "Azul claro") { pickBackground() },
                     soon("Fundo por terreno (câmera)")) },
                 SPage("Barra de status") { listOf(
                     sec("Barra de status"),
