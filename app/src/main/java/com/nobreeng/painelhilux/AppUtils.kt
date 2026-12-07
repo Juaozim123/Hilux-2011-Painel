@@ -22,7 +22,7 @@ object AppUtils {
         val result = ArrayList<AppEntry>()
         for (ri in pm.queryIntentActivities(intent, 0)) {
             val pkg = ri.activityInfo.packageName
-            if (pkg == ctx.packageName) continue
+            if (pkg == ctx.packageName && ri.activityInfo.name.endsWith("MainActivity")) continue
             result.add(
                 AppEntry(
                     ri.loadLabel(pm).toString(),

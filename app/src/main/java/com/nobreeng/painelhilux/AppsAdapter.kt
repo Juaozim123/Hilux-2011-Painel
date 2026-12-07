@@ -13,7 +13,9 @@ import androidx.recyclerview.widget.RecyclerView
 class AppsAdapter(
     private var items: List<AppEntry>,
     private val s: Float,
-    private val onClick: (AppEntry) -> Unit
+    private val onClick: (AppEntry) -> Unit,
+    private val onLong: (AppEntry) -> Unit = {},
+    private val isFav: (AppEntry) -> Boolean = { false }
 ) : RecyclerView.Adapter<AppsAdapter.VH>() {
 
     class VH(val box: LinearLayout, val icon: ImageView, val label: TextView) :
@@ -50,8 +52,9 @@ class AppsAdapter(
     override fun onBindViewHolder(holder: VH, position: Int) {
         val a = items[position]
         holder.icon.setImageDrawable(a.icon)
-        holder.label.text = a.label
+        holder.label.text = (if (isFav(a)) "★ " else "") + a.label
         holder.box.setOnClickListener { onClick(a) }
+        holder.box.setOnLongClickListener { onLong(a); true }
     }
 
     override fun getItemCount(): Int = items.size

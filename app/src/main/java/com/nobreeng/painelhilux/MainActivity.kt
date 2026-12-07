@@ -26,9 +26,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.GridLayoutManager
@@ -676,28 +678,79 @@ class MainActivity : Activity() {
         back.background = bg(Color.parseColor("#D9FFFFFF"), 22)
         back.setPadding(d(22), d(8), d(22), d(8))
         back.setOnClickListener { closeDrawer() }
-        drawer.addView(back, lp(WRAP, WRAP, d(40), d(62)))
-        drawer.addView(text("Todos os apps", 28, TEXT, true), lp(WRAP, WRAP, d(190), d(64)))
+        drawer.addView(back, lp(WRAP, WRAP, d(40), d(40)))
+
+        searchBox = EditText(this)
+        searchBox.hint = "Buscar app"
+        searchBox.setSingleLine(true)
+        searchBox.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(22).toFloat())
+        searchBox.setTextColor(TEXT)
+        searchBox.setHintTextColor(SUB)
+        searchBox.background = bg(CARD, 22)
+        searchBox.setPadding(d(22), d(8), d(22), d(8))
+        searchBox.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        searchBox.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { refreshApps() }
+            override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        drawer.addView(searchBox, lp(d(520), d(52), d(190), d(38)))
+
+        val tabs = LinearLayout(this)
+        tabs.orientation = LinearLayout.HORIZONTAL
+        val names = arrayOf("Todos", "★ Favoritos", "Carro", "Ocultos")
+        for (i in names.indices) {
+            val t = text(names[i], 20, TEXT, true)
+            t.gravity = Gravity.CENTER
+            t.setOnClickListener { tab = i; refreshApps() }
+            val p = LinearLayout.LayoutParams(d(150), MATCH)
+            p.rightMargin = d(10)
+            tabs.addView(t, p)
+            tabViews.add(t)
+        }
+        drawer.addView(tabs, lp(d(640), d(46), d(40), d(112)))
 
         val rv = RecyclerView(this)
         rv.layoutManager = GridLayoutManager(this, 5)
-        adapter = AppsAdapter(apps, s) { AppUtils.launch(this, it) }
+        adapter = AppsAdapter(
+            apps, s,
+            onClick = { AppUtils.launch(this, it) },
+            onLong = { appMenu(it) },
+            isFav = { favSet().contains(appKey(it)) }
+        )
         rv.adapter = adapter
-        drawer.addView(rv, lp(d(840), d(540), d(30), d(130)))
+        drawer.addView(rv, lp(d(840), d(490), d(30), d(176)))
 
+        val scroll = ScrollView(this)
+        scroll.background = bg(CARD, 26)
         val panel = LinearLayout(this)
         panel.orientation = LinearLayout.VERTICAL
-        panel.background = bg(CARD, 26)
-        panel.setPadding(d(18), d(18), d(18), d(18))
-        panel.addView(text("Configurações", 22, SUB, true))
+        panel.setPadding(d(18), d(16), d(18), d(16))
+        scroll.addView(panel, ViewGroup.LayoutParams(MATCH, WRAP))
+
+        fun quick(label: String, minus: () -> Unit, plus: () -> Unit) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            val l = text(label, 22, TEXT, true)
+            row.addView(l, LinearLayout.LayoutParams(0, WRAP, 1f))
+            row.addView(roundBtn("−", 52, false) { minus() })
+            row.addView(roundBtn("+", 52, true) { plus() })
+            panel.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        panel.addView(text("Painel rápido", 22, SUB, true))
+        quick("Volume", { changeVol(false) }, { changeVol(true) })
+        quick("Brilho", { changeBright(-30) }, { changeBright(30) })
+
+        panel.addView(text("Configurações", 22, SUB, true), LinearLayout.LayoutParams(WRAP, WRAP).also { it.topMargin = d(12) })
 
         fun addRow(label: String, action: () -> Unit) {
-            val r = text(label, 22, TEXT)
+            val r = text(label, 21, TEXT)
             r.background = bg(Color.parseColor("#EEF2F9"), 16)
-            r.setPadding(d(16), d(14), d(16), d(14))
+            r.setPadding(d(16), d(11), d(16), d(11))
             r.setOnClickListener { action() }
             val p = LinearLayout.LayoutParams(MATCH, WRAP)
-            p.topMargin = d(10)
+            p.topMargin = d(8)
             panel.addView(r, p)
         }
         addRow("Wi-Fi") { openSettings(Settings.ACTION_WIFI_SETTINGS) }
@@ -710,8 +763,75 @@ class MainActivity : Activity() {
         addRow("Atualizar versão") { checkUpdate() }
         addRow("Corrigir horário") { fixTimeZone(true) }
         addRow("Testar alertas") { closeDrawer(); testAlerts() }
-        drawer.addView(panel, lp(d(340), d(540), d(900), d(130)))
+        clipRound(scroll, 26)
+        drawer.addView(scroll, lp(d(340), d(540), d(900), d(130)))
 
         root.addView(drawer, FrameLayout.LayoutParams(MATCH, MATCH))
+        refreshApps()
+    }
+
+    // ---------- lista de apps: favoritos, ocultos, carro ----------
+
+    private val prefs by lazy { getSharedPreferences("painel", MODE_PRIVATE) }
+    private var tab = 0
+    private val tabViews = ArrayList<TextView>()
+    private lateinit var searchBox: EditText
+
+    private fun appKey(a: AppEntry) = a.pkg + "/" + a.cls
+    private fun favSet(): MutableSet<String> = HashSet(prefs.getStringSet("fav", emptySet()) ?: emptySet())
+    private fun hidSet(): MutableSet<String> = HashSet(prefs.getStringSet("hid", emptySet()) ?: emptySet())
+
+    private fun carApp(a: AppEntry): Boolean {
+        val l = a.label.lowercase()
+        return listOf("diagn", "360", "original car", "dsp", "car settings", "avin", "carset", "factory", "rádio", "radio")
+            .any { l.contains(it) }
+    }
+
+    private fun refreshApps() {
+        val q = searchBox.text.toString().trim().lowercase()
+        val fav = favSet()
+        val hid = hidSet()
+        val base = apps.filter { q.isEmpty() || it.label.lowercase().contains(q) }
+        val list = when (tab) {
+            1 -> base.filter { fav.contains(appKey(it)) && !hid.contains(appKey(it)) }
+            2 -> base.filter { carApp(it) && !hid.contains(appKey(it)) }
+            3 -> base.filter { hid.contains(appKey(it)) }
+            else -> base.filter { !hid.contains(appKey(it)) }
+        }
+        adapter.update(list)
+        for (i in tabViews.indices) {
+            val on = i == tab
+            tabViews[i].background = bg(if (on) ACCENT else CARD, 20)
+            tabViews[i].setTextColor(if (on) Color.WHITE else TEXT)
+        }
+    }
+
+    private fun appMenu(a: AppEntry) {
+        val fav = favSet()
+        val hid = hidSet()
+        val k = appKey(a)
+        val opts = arrayOf(
+            if (fav.contains(k)) "Remover dos favoritos" else "Favoritar",
+            if (hid.contains(k)) "Mostrar de novo" else "Ocultar do menu"
+        )
+        AlertDialog.Builder(this).setTitle(a.label).setItems(opts) { _, w ->
+            if (w == 0) {
+                if (!fav.remove(k)) fav.add(k)
+                prefs.edit().putStringSet("fav", fav).apply()
+            } else {
+                if (!hid.remove(k)) hid.add(k)
+                prefs.edit().putStringSet("hid", hid).apply()
+            }
+            refreshApps()
+        }.show()
+    }
+
+    private fun changeBright(delta: Int) {
+        val cur = try { Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) } catch (e: Exception) { 128 }
+        val n = (cur + delta).coerceIn(10, 255)
+        Thread {
+            ShellAccess.run("settings put system screen_brightness_mode 0; settings put system screen_brightness $n")
+        }.start()
+        toast("Brilho " + (n * 100 / 255) + "%")
     }
 }
