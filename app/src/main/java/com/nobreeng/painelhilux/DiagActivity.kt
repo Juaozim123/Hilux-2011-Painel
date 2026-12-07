@@ -241,7 +241,22 @@ class DiagActivity : Activity() {
 
     private val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
-            if (running) add("AJUSTE-INSTANTE  " + uri)
+            if (running) {
+                var v = ""
+                try {
+                    val p = uri?.pathSegments
+                    if (p != null && p.size >= 2) {
+                        val k = p[1]
+                        v = when (p[0]) {
+                            "system" -> Settings.System.getString(contentResolver, k)
+                            "global" -> Settings.Global.getString(contentResolver, k)
+                            "secure" -> Settings.Secure.getString(contentResolver, k)
+                            else -> null
+                        } ?: "(vazio)"
+                    }
+                } catch (e: Exception) { v = "(sem leitura)" }
+                add("AJUSTE-INSTANTE  " + uri + (if (v.isNotEmpty()) "  = " + v else ""))
+            }
         }
     }
 

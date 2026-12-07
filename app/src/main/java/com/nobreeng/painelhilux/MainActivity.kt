@@ -105,6 +105,7 @@ class MainActivity : Activity() {
         override fun run() {
             refreshStates()
             applyDayNight()
+            syncHeadlamp()
             ui.postDelayed(this, 1500)
         }
     }
@@ -247,13 +248,29 @@ class MainActivity : Activity() {
     private var shellView: FrameLayout? = null
     private var isNight = false
 
+    // O aparelho (XY) grava o estado do farol em Settings.System "Headlamp" (visto no diagnóstico)
+    private var lastHead: Boolean? = null
+
+    private fun headlamp(): Boolean? {
+        val v = try { Settings.System.getString(contentResolver, "Headlamp") } catch (e: Exception) { null } ?: return null
+        return v == "1" || v.equals("true", true)
+    }
+
+    private fun syncHeadlamp() {
+        val h = headlamp() ?: return
+        if (h != lastHead) {
+            lastHead = h
+            truck.lightsOn = h
+        }
+    }
+
     private fun applyDayNight() {
         val mode = prefs.getString("daynight", "Automático") ?: "Automático"
         val night = when (mode) {
             "Dia" -> false
             "Noite" -> true
-            "Farol" -> {
-                // muitas multimídias trocam o modo noturno do Android pelo fio do farol
+            "Farol" -> headlamp() ?: run {
+                // se o aparelho não informa o farol, usa o modo noturno do Android
                 val ui = (getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager).nightMode
                 val cfg = applicationContext.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
                 ui == android.app.UiModeManager.MODE_NIGHT_YES || cfg == android.content.res.Configuration.UI_MODE_NIGHT_YES
