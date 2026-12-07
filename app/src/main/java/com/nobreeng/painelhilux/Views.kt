@@ -509,3 +509,85 @@ class TruckView(ctx: Context) : View(ctx) {
         c.restore()
     }
 }
+
+/** Ícones de linha da lista de categorias dos ajustes (estilo DuDu). */
+class RailIcon(ctx: Context, private val kind: Int) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    var tint: Int = Color.parseColor("#3B4658")
+        set(v) { field = v; invalidate() }
+
+    override fun onDraw(c: Canvas) {
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.7f
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeJoin = Paint.Join.ROUND
+        p.color = tint
+        c.save()
+        c.scale(width / 24f, height / 24f)
+        val path = Path()
+        when (kind) {
+            0 -> { path.moveTo(15f, 5f); path.lineTo(8f, 12f); path.lineTo(15f, 19f); c.drawPath(path, p) }
+            1 -> {
+                c.drawCircle(12f, 12f, 3.6f, p)
+                for (i in 0 until 8) {
+                    val a = Math.toRadians(i * 45.0)
+                    val cs = Math.cos(a).toFloat(); val sn = Math.sin(a).toFloat()
+                    c.drawLine(12f + 6.4f * cs, 12f + 6.4f * sn, 12f + 8.8f * cs, 12f + 8.8f * sn, p)
+                }
+                c.drawCircle(12f, 12f, 6.4f, p)
+            }
+            2 -> {
+                path.moveTo(3.5f, 11f); path.lineTo(12f, 4f); path.lineTo(20.5f, 11f)
+                path.moveTo(6f, 9.5f); path.lineTo(6f, 19.5f); path.lineTo(18f, 19.5f); path.lineTo(18f, 9.5)
+                c.drawPath(path, p)
+            }
+            3 -> {
+                path.moveTo(4f, 14f); path.lineTo(6f, 8.5f); path.lineTo(18f, 8.5f); path.lineTo(20f, 14f)
+                path.moveTo(3.5f, 14f); path.lineTo(20.5f, 14f); path.lineTo(20.5f, 18f); path.lineTo(3.5f, 18f); path.close()
+                c.drawPath(path, p)
+                c.drawCircle(7.5f, 16f, 0.9f, p); c.drawCircle(16.5f, 16f, 0.9f, p)
+            }
+            4 -> {
+                path.moveTo(4.5f, 9.5f); path.lineTo(8f, 9.5f); path.lineTo(12.5f, 5.5f); path.lineTo(12.5f, 18.5f)
+                path.lineTo(8f, 14.5f); path.lineTo(4.5f, 14.5f); path.close()
+                c.drawPath(path, p)
+                val r = RectF(8f, 8f, 18f, 16f)
+                c.drawArc(r, -50f, 100f, false, p)
+            }
+            5 -> {
+                c.drawArc(RectF(2.5f, 5f, 21.5f, 24f), 225f, 90f, false, p)
+                c.drawArc(RectF(6f, 8.5f, 18f, 20.5f), 225f, 90f, false, p)
+                c.drawArc(RectF(9f, 12f, 15f, 18f), 225f, 90f, false, p)
+                p.style = Paint.Style.FILL
+                c.drawCircle(12f, 18.5f, 1.1f, p)
+            }
+            6 -> {
+                c.drawRoundRect(RectF(4f, 6f, 20f, 18f), 3f, 3f, p)
+                p.style = Paint.Style.FILL
+                c.drawCircle(8.5f, 12f, 1f, p); c.drawCircle(12f, 12f, 1f, p); c.drawCircle(15.5f, 12f, 1f, p)
+            }
+            else -> {
+                c.drawCircle(12f, 12f, 8.5f, p)
+                c.drawLine(12f, 11f, 12f, 16f, p)
+                p.style = Paint.Style.FILL
+                c.drawCircle(12f, 8f, 1.1f, p)
+            }
+        }
+        c.restore()
+    }
+}
+
+/** Chave liga/desliga igual à do DuDu. */
+class ToggleView(ctx: Context, var on: Boolean) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        p.style = Paint.Style.FILL
+        p.color = if (on) Color.parseColor("#5F86C4") else Color.parseColor("#E4E8EF")
+        c.drawRoundRect(RectF(0f, 0f, w, h), h / 2, h / 2, p)
+        p.color = Color.WHITE
+        val r = h / 2 - h * 0.1f
+        val cx = if (on) w - h / 2 else h / 2
+        c.drawCircle(cx, h / 2, r, p)
+    }
+}

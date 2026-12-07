@@ -191,7 +191,7 @@ class MainActivity : Activity() {
                     val dx = ev.rawX - downX
                     val dy = ev.rawY - downY
                     if (abs(dx) > abs(dy) * 1.5f && abs(dx) > root.width * 0.1f) {
-                        if (setOpen) { if (dx > 0) closeSettingsScreen() } else if (dx < 0 && !drawerOpen) openDrawer()
+                        if (setOpen) { if (dx > 0) closeSettingsScreen() } else if (dx < 0 && !drawerOpen) { if (prefs.getBoolean("swipe", true)) openDrawer() }
                         else if (dx > 0 && drawerOpen) closeDrawer()
                     }
                 }
@@ -1018,131 +1018,322 @@ class MainActivity : Activity() {
         return n
     }
 
-    // ---------- tela de ajustes em colunas (estilo DuDu) ----------
+    // ---------- tela de ajustes em 3 colunas (estilo DuDu) ----------
 
     private var setOpen = false
-    private var setCat = 0
+    private var sCat = 0
+    private var sPage = 0
     private lateinit var setScreen: FrameLayout
-    private lateinit var setList: LinearLayout
-    private val setCatViews = ArrayList<TextView>()
+    private lateinit var railBox: LinearLayout
+    private lateinit var subBox: LinearLayout
+    private lateinit var setBody: LinearLayout
 
-    private class SRow(val title: String, val sub: String, val action: (() -> Unit)?)
+    private class SRow(
+        val kind: Int, val title: String, val value: String = "", val key: String? = null,
+        val opts: Array<String>? = null, val action: (() -> Unit)? = null
+    )
+    private class SPage(val name: String, val rows: () -> List<SRow>)
+    private class SCat(val name: String, val icon: Int, val pages: List<SPage>)
 
-    private fun setRows(cat: Int): List<SRow> {
-        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
-        return when (cat) {
-            0 -> listOf(
-                SRow("Corrigir horário", "Acerta o fuso para Fortaleza (UTC-3)") { fixTimeZone(true) },
-                SRow("Atualizar versão", "Baixa a versão mais nova do GitHub") { closeSettingsScreen(); checkUpdate() },
-                SRow("Sistema Android", "Configurações originais do sistema") { openSettings(Settings.ACTION_SETTINGS) }
-            )
-            1 -> listOf(
-                SRow("Apps ocultos", "Ver e mostrar de novo") { closeSettingsScreen(); tab = 3; refreshApps(); openDrawer() },
-                SRow("Restaurar atalhos da barra", "Volta Deezer, Mapas e ZLink") {
-                    prefs.edit().remove("nav0").remove("nav1").remove("nav2").apply(); refreshNavSlots(); toast("Atalhos restaurados")
-                },
-                SRow("Testar alertas", "Simula os avisos desenhados no carro") { closeSettingsScreen(); testAlerts() }
-            )
-            2 -> listOf(
-                SRow("Ajustes do carro", "App Car Settings da multimídia") { AppUtils.launch(this, AppUtils.find(apps, "Car Settings")) },
-                SRow("Carro original", "Tela original do veículo") { AppUtils.launch(this, AppUtils.find(apps, "Original Car")) },
-                SRow("Câmera 360°", "Abre o 360° View") { AppUtils.launch(this, AppUtils.find(apps, "360")) },
-                SRow("Diagnóstico Painel", "Testa sinais e câmeras do carro") { AppUtils.launch(this, AppUtils.find(apps, "Diagn")) }
-            )
-            3 -> listOf(
-                SRow("Equalizador", "Ajuste de som (DspSetting)") { AppUtils.launch(this, AppUtils.find(apps, "Dsp")) },
-                SRow("Microfone", "Liga ou desliga o microfone") { toggleMic() },
-                SRow("Volume +", "Aumenta o volume") { changeVol(true) },
-                SRow("Volume −", "Diminui o volume") { changeVol(false) }
-            )
-            4 -> listOf(
-                SRow("Internet do celular", "Rotina: Wi-Fi e hotspot do iPhone") { connectInternet() },
-                SRow("Wi-Fi", "Redes sem fio") { openSettings(Settings.ACTION_WIFI_SETTINGS) },
-                SRow("Bluetooth", "Dispositivos conectados") { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) },
-                SRow("Hotspot", "Compartilhar internet") { openTether() }
-            )
-            else -> listOf(
-                SRow("Painel Hilux", "Versão $ver", null),
-                SRow("Hilux 2011 3.0", "GearForce GR5-360 · Android 13", null)
-            )
-        }
+    private fun sec(t: String) = SRow(0, t)
+    private fun nav(t: String, v: String = "", a: (() -> Unit)? = null) = SRow(1, t, v, null, null, a)
+    private fun soon(t: String) = SRow(1, t, "Em breve", null, null) { toast("Em breve") }
+    private fun tog(t: String, key: String, def: Boolean) = SRow(2, t, if (def) "1" else "0", key)
+    private fun seg(t: String, key: String, opts: Array<String>) = SRow(3, t, "", key, opts)
+
+    private fun togGet(key: String, def: Boolean): Boolean =
+        if (key == "@mic") !audio().isMicrophoneMute else prefs.getBoolean(key, def)
+
+    private fun togSet(key: String, v: Boolean) {
+        if (key == "@mic") { toggleMic(); return }
+        prefs.edit().putBoolean(key, v).apply()
+        if (key == "dock") for (s in navSlots) s.visibility = if (v) View.VISIBLE else View.GONE
     }
 
-    private fun showSetCat(i: Int) {
-        setCat = i
-        for (k in setCatViews.indices) {
-            val on = k == i
-            setCatViews[k].background = bg(if (on) ACCENT else Color.TRANSPARENT, 18)
-            setCatViews[k].setTextColor(if (on) Color.WHITE else TEXT)
-        }
-        setList.removeAllViews()
-        for (r in setRows(i)) {
-            val row = LinearLayout(this)
-            row.orientation = LinearLayout.HORIZONTAL
-            row.gravity = Gravity.CENTER_VERTICAL
-            row.background = bg(Color.parseColor("#F3F6FB"), 18)
-            row.setPadding(d(22), d(14), d(22), d(14))
-            val col = LinearLayout(this)
-            col.orientation = LinearLayout.VERTICAL
-            col.addView(text(r.title, 23, TEXT, true))
-            col.addView(text(r.sub, 17, SUB))
-            row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
-            if (r.action != null) {
-                row.addView(text("›", 34, SUB, true))
-                row.setOnClickListener { r.action.invoke() }
-            }
-            val p = LinearLayout.LayoutParams(MATCH, WRAP)
-            p.bottomMargin = d(10)
-            setList.addView(row, p)
-        }
+    private fun appName(i: Int) = navApp(i)?.label ?: "Toque para escolher"
+
+    private fun pickNumber(title: String, key: String, opts: Array<String>) {
+        AlertDialog.Builder(this).setTitle(title).setItems(opts) { _, w ->
+            prefs.edit().putString(key, opts[w]).apply(); renderSettings()
+        }.show()
+    }
+
+    private fun setCats(): List<SCat> {
+        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
+        fun open(vararg w: String) = { AppUtils.launch(this, AppUtils.find(apps, *w)) }
+        return listOf(
+            SCat("Sistema", 1, listOf(
+                SPage("Horário") { listOf(
+                    sec("Horário"),
+                    nav("Fuso horário", "Fortaleza (UTC-3)") { fixTimeZone(true) },
+                    nav("Corrigir horário agora") { fixTimeZone(true) }) },
+                SPage("Atualização") { listOf(
+                    sec("Atualização do Painel"),
+                    nav("Versão instalada", ver),
+                    nav("Atualizar versão", "GitHub") { closeSettingsScreen(); checkUpdate() }) },
+                SPage("Conexões") { listOf(
+                    sec("Internet e rede"),
+                    nav("Internet do celular", "Rotina automática") { connectInternet() },
+                    nav("Wi-Fi") { openSettings(Settings.ACTION_WIFI_SETTINGS) },
+                    nav("Bluetooth") { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) },
+                    nav("Hotspot") { openTether() }) },
+                SPage("Android") { listOf(
+                    sec("Sistema original"),
+                    nav("Configurações do Android") { openSettings(Settings.ACTION_SETTINGS) }) }
+            )),
+            SCat("Início", 2, listOf(
+                SPage("Layout") { listOf(
+                    sec("Configurações básicas"),
+                    soon("Seleção de mini widget"),
+                    nav("Widget grande ao iniciar", "Mapa + Hilux"),
+                    soon("Personalizar layout principal"),
+                    sec("Barra de atalhos (DOCK)"),
+                    tog("Mostrar atalhos na barra inferior", "dock", true),
+                    nav("Atalho 1", appName(0)) { pickNavApp(0); },
+                    nav("Atalho 2", appName(1)) { pickNavApp(1) },
+                    nav("Atalho 3", appName(2)) { pickNavApp(2) },
+                    nav("Restaurar atalhos padrão") {
+                        prefs.edit().remove("nav0").remove("nav1").remove("nav2").apply(); refreshNavSlots(); renderSettings(); toast("Atalhos restaurados")
+                    }) },
+                SPage("Apps") { listOf(
+                    sec("Menu de apps"),
+                    nav("Apps favoritos", "") { closeSettingsScreen(); tab = 1; refreshApps(); openDrawer() },
+                    nav("Apps ocultos", "") { closeSettingsScreen(); tab = 3; refreshApps(); openDrawer() },
+                    nav("Pasta Carro", "") { closeSettingsScreen(); tab = 2; refreshApps(); openDrawer() }) },
+                SPage("PIP") { listOf(
+                    sec("Janela flutuante (PIP)"),
+                    soon("App PIP 1"), soon("App PIP 2"), soon("App PIP 3"),
+                    sec("PIP duplo"),
+                    tog("Ativar PIP duplo", "dualpip", false)) },
+                SPage("Dia/Noite") { listOf(
+                    sec("Tema"),
+                    seg("Modo", "daynight", arrayOf("Automático", "Dia", "Noite"))) },
+                SPage("Fundo") { listOf(
+                    sec("Fundo da tela inicial"),
+                    nav("Fundo atual", "Liso claro"),
+                    soon("Fundo por terreno (câmera)")) },
+                SPage("Barra de status") { listOf(
+                    sec("Barra de status"),
+                    tog("Mostrar data no topo", "showdate", true),
+                    tog("Mostrar chave Multimídia | CarPlay", "showseg", true)) },
+                SPage("Barra de navegação") { listOf(
+                    sec("Barra inferior"),
+                    tog("Mostrar mini-player", "showmini", true),
+                    tog("Mostrar relógio", "showclock", true)) }
+            )),
+            SCat("Veículo", 3, listOf(
+                SPage("Carro") { listOf(
+                    sec("Apps do carro"),
+                    nav("Ajustes do carro", "Car Settings", open("Car Settings")),
+                    nav("Carro original", "", open("Original Car")),
+                    nav("Câmera 360°", "", open("360")),
+                    nav("Diagnóstico Painel", "", open("Diagn"))) },
+                SPage("CANBUS") { listOf(
+                    sec("CANBUS"),
+                    nav("Caixa CAN", "Sem CANBUS"),
+                    soon("Configurações do CANBUS")) },
+                SPage("Câmera de ré") { listOf(
+                    sec("Câmera de ré"),
+                    nav("Entrada de vídeo (Avin)", "", open("Avin")),
+                    soon("Linhas de guia")) },
+                SPage("Volante (SWC)") { listOf(
+                    sec("Botões do volante"),
+                    nav("Aprender botões", "Car Settings", open("Car Settings"))) },
+                SPage("Fábrica") { listOf(
+                    sec("Parâmetros de fábrica"),
+                    nav("Abrir ajustes de fábrica", "", open("Car Settings")),
+                    nav("Faixa do rádio", "Região Brasil 87,5–108")) }
+            )),
+            SCat("Som", 4, listOf(
+                SPage("Volume") { listOf(
+                    sec("Volume"),
+                    nav("Aumentar volume", "+") { changeVol(true) },
+                    nav("Diminuir volume", "−") { changeVol(false) }) },
+                SPage("Equalizador") { listOf(
+                    sec("Equalizador"),
+                    nav("Abrir equalizador", "DspSetting", open("Dsp"))) },
+                SPage("Microfone") { listOf(
+                    sec("Microfone"),
+                    tog("Microfone ligado", "@mic", true)) }
+            )),
+            SCat("Interação", 6, listOf(
+                SPage("Gestos") { listOf(
+                    sec("Gestos"),
+                    tog("Deslizar para a esquerda abre os apps", "swipe", true)) }
+            )),
+            SCat("Dispositivo", 5, listOf(
+                SPage("OBD") { listOf(
+                    sec("Leitura do motor (OBD-II)"),
+                    soon("Conectar adaptador OBD-II"),
+                    nav("Temperatura limite do motor", prefs.getString("tmax", "105") + " °C") { pickNumber("Limite do motor (°C)", "tmax", arrayOf("95", "100", "105", "110")) },
+                    nav("Testar alertas", "") { closeSettingsScreen(); testAlerts() }) },
+                SPage("TPMS") { listOf(
+                    sec("Pressão dos pneus (TPMS)"),
+                    nav("Categoria", "Sem CANBUS"),
+                    nav("Pressão mínima", prefs.getString("pmin", "29.0")) { pickNumber("Pressão mínima", "pmin", arrayOf("26.0", "27.0", "28.0", "29.0", "30.0", "32.0")) },
+                    nav("Pressão máxima", prefs.getString("pmax", "50.8")) { pickNumber("Pressão máxima", "pmax", arrayOf("40.0", "45.0", "50.8", "55.0")) },
+                    seg("Unidade", "tpmsunit", arrayOf("BAR", "KPA", "PSI")),
+                    sec("Trocar sensor TPMS"),
+                    nav("Sensor FL", "Dianteiro esquerdo"), nav("Sensor FR", "Dianteiro direito"),
+                    nav("Sensor RL", "Traseiro esquerdo"), nav("Sensor RR", "Traseiro direito")) },
+                SPage("Temperatura") { listOf(
+                    sec("Temperatura"),
+                    nav("Unidade", "°C")) }
+            )),
+            SCat("Outros", 6, listOf(
+                SPage("Laboratório") { listOf(
+                    sec("Outras funções"),
+                    nav("Configurações do Android") { openSettings(Settings.ACTION_SETTINGS) },
+                    sec("Ajustar a interface"),
+                    tog("Ampliar toda a interface dos ajustes", "bigui", false)) }
+            )),
+            SCat("Sobre", 7, listOf(
+                SPage("Painel Hilux") { listOf(
+                    sec("Sobre"),
+                    nav("Painel Hilux", "Versão $ver"),
+                    nav("Veículo", "Hilux 2011 3.0"),
+                    nav("Multimídia", "GearForce GR5-360 · Android 13")) }
+            ))
+        )
     }
 
     private fun buildSettingsScreen() {
         setScreen = FrameLayout(this)
-        setScreen.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#D3DBEE"), Color.parseColor("#EEF1F7"))
-        )
+        setScreen.setBackgroundColor(Color.parseColor("#F6F8FC"))
         setScreen.visibility = View.GONE
-        val back = text("‹ Voltar", 22, TEXT)
-        back.background = bg(Color.parseColor("#D9FFFFFF"), 22)
-        back.setPadding(d(22), d(8), d(22), d(8))
-        back.setOnClickListener { closeSettingsScreen() }
-        setScreen.addView(back, lp(WRAP, WRAP, d(40), d(40)))
-        setScreen.addView(text("Ajustes do painel", 28, TEXT, true), lp(WRAP, WRAP, d(200), d(42)))
-
-        val rail = LinearLayout(this)
-        rail.orientation = LinearLayout.VERTICAL
-        rail.background = bg(CARD, 26)
-        rail.setPadding(d(14), d(14), d(14), d(14))
-        val names = arrayOf("Sistema", "Início", "Veículo", "Som", "Conexões", "Sobre")
-        for (i in names.indices) {
-            val t = text(names[i], 23, TEXT, true)
-            t.setPadding(d(20), d(14), d(20), d(14))
-            t.setOnClickListener { showSetCat(i) }
-            val p = LinearLayout.LayoutParams(MATCH, WRAP)
-            p.bottomMargin = d(6)
-            rail.addView(t, p)
-            setCatViews.add(t)
-        }
-        setScreen.addView(rail, lp(d(250), d(480), d(40), d(110)))
-
+        // coluna 1: categorias
+        railBox = LinearLayout(this)
+        railBox.orientation = LinearLayout.VERTICAL
+        railBox.setBackgroundColor(Color.parseColor("#F1F4FA"))
+        railBox.setPadding(d(8), d(10), d(8), d(6))
+        setScreen.addView(railBox, lp(d(172), d(720), 0, 0))
+        // coluna 2: subpáginas
+        subBox = LinearLayout(this)
+        subBox.orientation = LinearLayout.VERTICAL
+        subBox.setBackgroundColor(Color.parseColor("#EEF2F9"))
+        subBox.setPadding(d(8), d(10), d(8), d(6))
+        setScreen.addView(subBox, lp(d(166), d(720), d(172), 0))
+        // coluna 3: conteúdo
         val sc = ScrollView(this)
-        sc.background = bg(CARD, 26)
-        setList = LinearLayout(this)
-        setList.orientation = LinearLayout.VERTICAL
-        setList.setPadding(d(18), d(18), d(18), d(8))
-        sc.addView(setList, ViewGroup.LayoutParams(MATCH, WRAP))
-        clipRound(sc, 26)
-        setScreen.addView(sc, lp(d(900), d(480), d(310), d(110)))
+        sc.isVerticalScrollBarEnabled = false
+        setBody = LinearLayout(this)
+        setBody.orientation = LinearLayout.VERTICAL
+        setBody.setPadding(d(22), d(14), d(22), d(20))
+        sc.addView(setBody, ViewGroup.LayoutParams(MATCH, WRAP))
+        setScreen.addView(sc, lp(d(942), d(720), d(338), 0))
         root.addView(setScreen, FrameLayout.LayoutParams(MATCH, MATCH))
-        showSetCat(0)
+        renderSettings()
+    }
+
+    private fun renderSettings() {
+        val cats = setCats()
+        if (sCat >= cats.size) sCat = 0
+        val cat = cats[sCat]
+        if (sPage >= cat.pages.size) sPage = 0
+
+        railBox.removeAllViews()
+        fun railItem(icon: Int, label: String, on: Boolean, click: () -> Unit) {
+            val it = LinearLayout(this)
+            it.orientation = LinearLayout.HORIZONTAL
+            it.gravity = Gravity.CENTER_VERTICAL
+            it.setPadding(d(22), 0, d(8), 0)
+            if (on) it.background = bg(Color.WHITE, 12)
+            val ic = RailIcon(this, icon)
+            ic.tint = if (on) Color.parseColor("#1D2733") else Color.parseColor("#4A5568")
+            it.addView(ic, LinearLayout.LayoutParams(d(28), d(28)))
+            val t = text(label, 21, if (on) Color.parseColor("#1D2733") else Color.parseColor("#4A5568"))
+            t.setPadding(d(14), 0, 0, 0)
+            it.addView(t)
+            it.setOnClickListener { click() }
+            railBox.addView(it, LinearLayout.LayoutParams(MATCH, d(66)))
+        }
+        railItem(0, "Voltar", false) { closeSettingsScreen() }
+        for (i in cats.indices) railItem(cats[i].icon, cats[i].name, i == sCat) { sCat = i; sPage = 0; renderSettings() }
+
+        subBox.removeAllViews()
+        for (i in cat.pages.indices) {
+            val on = i == sPage
+            val t = text(cat.pages[i].name, 20, if (on) Color.parseColor("#1D2733") else Color.parseColor("#6B7686"))
+            t.gravity = Gravity.CENTER
+            if (on) t.background = bg(Color.WHITE, 12)
+            t.setOnClickListener { sPage = i; renderSettings() }
+            subBox.addView(t, LinearLayout.LayoutParams(MATCH, d(66)))
+        }
+
+        setBody.removeAllViews()
+        for (r in cat.pages[sPage].rows()) {
+            when (r.kind) {
+                0 -> {
+                    val t = text(r.title, 19, Color.parseColor("#5C6678"))
+                    val p = LinearLayout.LayoutParams(WRAP, WRAP)
+                    p.topMargin = d(12); p.bottomMargin = d(8); p.leftMargin = d(4)
+                    setBody.addView(t, p)
+                }
+                else -> setBody.addView(settingRow(r), LinearLayout.LayoutParams(MATCH, d(64)).also { it.bottomMargin = d(8) })
+            }
+        }
+    }
+
+    private fun settingRow(r: SRow): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.background = bg(Color.WHITE, 12)
+        row.setPadding(d(22), 0, d(18), 0)
+        row.addView(text(r.title, 21, TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
+        when (r.kind) {
+            1 -> {
+                if (r.value.isNotEmpty()) {
+                    val v = text(r.value, 19, SUB)
+                    v.setPadding(0, 0, d(12), 0)
+                    row.addView(v)
+                }
+                if (r.action != null) {
+                    val ch = text("›", 26, Color.parseColor("#7B8698"), true)
+                    ch.gravity = Gravity.CENTER
+                    ch.background = oval(Color.parseColor("#F0F2F6"))
+                    row.addView(ch, LinearLayout.LayoutParams(d(34), d(34)))
+                    row.setOnClickListener { r.action.invoke() }
+                }
+            }
+            2 -> {
+                val key = r.key ?: ""
+                val tv = ToggleView(this, togGet(key, r.value == "1"))
+                row.addView(tv, LinearLayout.LayoutParams(d(56), d(30)))
+                row.setOnClickListener {
+                    val n = !tv.on
+                    togSet(key, n)
+                    tv.on = if (key == "@mic") togGet(key, true) else n
+                    tv.invalidate()
+                }
+            }
+            3 -> {
+                val opts = r.opts ?: arrayOf()
+                val key = r.key ?: ""
+                val cur = prefs.getString(key, opts.firstOrNull() ?: "") ?: ""
+                val box = LinearLayout(this)
+                box.orientation = LinearLayout.HORIZONTAL
+                box.background = bg(Color.parseColor("#EEF1F6"), 10)
+                box.setPadding(d(3), d(3), d(3), d(3))
+                for (o in opts) {
+                    val on = o == cur
+                    val t = text(o, 19, if (on) Color.WHITE else TEXT)
+                    t.gravity = Gravity.CENTER
+                    t.setPadding(d(16), d(7), d(16), d(7))
+                    if (on) t.background = bg(Color.parseColor("#5F86C4"), 8)
+                    t.setOnClickListener { prefs.edit().putString(key, o).apply(); renderSettings() }
+                    box.addView(t)
+                }
+                row.addView(box)
+            }
+        }
+        return row
     }
 
     private fun openSettingsScreen() {
         if (setOpen) return
         setOpen = true
-        showSetCat(setCat)
+        renderSettings()
         setScreen.visibility = View.VISIBLE
     }
 
