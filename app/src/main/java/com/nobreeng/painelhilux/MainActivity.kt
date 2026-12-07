@@ -1516,7 +1516,8 @@ class MainActivity : Activity() {
             ui.postDelayed({ refreshStates() }, 700)
         }
         mp.addView(pb, LinearLayout.LayoutParams(d(56), MATCH))
-        n.addView(mp, LinearLayout.LayoutParams(d(300), MATCH))
+        // mini-player removido da barra (o cartão de música da tela inicial já faz isso)
+        n.addView(View(this), LinearLayout.LayoutParams(d(30), 1))
 
         // atalhos: [slot 0] [tile verde = todos os apps] [slots 1..4]
         fun slot(i: Int) {
@@ -1798,7 +1799,6 @@ class MainActivity : Activity() {
                     tog("Mostrar data no topo", "showdate", true)) },
                 SPage("Barra de navegação") { listOf(
                     sec("Barra inferior"),
-                    tog("Mostrar mini-player", "showmini", true),
                     tog("Mostrar relógio", "showclock", true)) }
             )),
             SCat("Veículo", 3, listOf(
@@ -2005,7 +2005,6 @@ class MainActivity : Activity() {
             "Remover foto de fundo" to "Tira a foto de fundo e volta para a cor escolhida.",
             "Fundo por terreno (câmera)" to "Em breve: o fundo mudaria conforme o terreno visto pela câmera. Ainda não disponível.",
             "Mostrar data no topo" to "Mostra ou esconde a data no canto superior esquerdo da tela inicial.",
-            "Mostrar mini-player" to "Mostra ou esconde o título da música tocando na barra de baixo.",
             "Mostrar relógio" to "Mostra ou esconde o relógio no canto direito da barra de baixo.",
             "Ajustes do carro" to "Abre os ajustes originais do carro da multimídia.",
             "Carro original" to "Abre o aplicativo original do carro, com as informações de fábrica.",
