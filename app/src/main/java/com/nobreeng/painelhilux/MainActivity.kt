@@ -1960,6 +1960,98 @@ class MainActivity : Activity() {
         }
     }
 
+
+    // texto do botão "?" de cada ajuste
+    private fun helpFor(t: String): String? {
+        val h = mapOf(
+            "Horário" to "",
+            "Fuso horário" to "Define o fuso usado pelo relógio do Painel (Fortaleza, UTC-3). Se o relógio da multimídia estiver adiantado ou atrasado, toque para corrigir.",
+            "Corrigir horário agora" to "Ajusta o fuso e a hora do Painel agora, sem esperar. Use quando o relógio aparecer errado depois de religar o carro.",
+            "Versão instalada" to "Mostra qual versão do Painel está instalada nesta multimídia.",
+            "Atualizar versão" to "Procura no GitHub uma versão mais nova do Painel, baixa e pede para instalar. Precisa de internet.",
+            "Internet do celular" to "Liga a internet do iPhone para a multimídia (compartilhamento). É a rotina automática que o botão de Wi-Fi da tela inicial também usa.",
+            "Wi-Fi" to "Abre as configurações de Wi-Fi do Android para escolher a rede ou o hotspot do celular.",
+            "Bluetooth" to "Abre as configurações de Bluetooth do Android para parear ou trocar de celular.",
+            "Hotspot" to "Abre as configurações de compartilhamento de internet (zona Wi-Fi) da multimídia.",
+            "Idioma do Android" to "Abre a tela de idioma do sistema. Escolha Português (Brasil) em primeiro para notificações e textos do sistema virem em português.",
+            "Voz do Android (texto para fala)" to "Abre as configurações de voz do Android, onde se escolhe o idioma da voz que lê avisos do sistema.",
+            "Voz do Google Maps" to "Abre o Google Maps. A voz da navegação é ajustada dentro dele: sua foto > Configurações > Configurações de navegação > Voz do guia.",
+            "Configurações do Android" to "Abre as configurações originais do Android da multimídia.",
+            "Velocidade e atalhos (Wi-Fi, som, microfone)" to "Mostra ou esconde o cartão com a velocidade do GPS e os três botões de Wi-Fi, som e microfone.",
+            "Música" to "Mostra ou esconde o cartão do player de música na tela inicial.",
+            "Motor e bateria" to "Mostra ou esconde o cartão de temperatura do motor e tensão da bateria. Só mostra números com um adaptador OBD-II conectado; por isso vem desligado.",
+            "Relógio e data" to "Mostra ou esconde o cartão grande de hora e data. O relógio já aparece na barra de baixo, por isso vem desligado.",
+            "Tela inicial" to "Escolhe como a tela inicial abre: mapa pequeno com a Hilux, ou mapa grande.",
+            "Mostrar atalhos na barra inferior" to "Liga ou desliga os quadradinhos de atalho de apps na barra de baixo.",
+            "Atalho 1" to "Escolhe qual app abre neste atalho da barra de baixo.",
+            "Atalho 2" to "Escolhe qual app abre neste atalho da barra de baixo.",
+            "Atalho 3" to "Escolhe qual app abre neste atalho da barra de baixo.",
+            "Atalho 4" to "Escolhe qual app abre neste atalho da barra de baixo.",
+            "Atalho 5" to "Escolhe qual app abre neste atalho da barra de baixo.",
+            "Restaurar atalhos padrão" to "Volta os atalhos da barra de baixo para os apps originais.",
+            "Apps favoritos" to "Escolhe quais apps aparecem na aba Favoritos do menu de apps.",
+            "Apps ocultos" to "Esconde apps que você não quer ver no menu de apps.",
+            "Pasta Carro" to "Escolhe quais apps ficam agrupados na aba Carro do menu de apps.",
+            "App PIP 1" to "Escolhe o app que abre em janela pequena flutuante (PIP) no canto da tela, por cima do Painel.",
+            "App PIP 2" to "Escolhe o app que abre em janela pequena flutuante (PIP) no canto da tela, por cima do Painel.",
+            "App PIP 3" to "Escolhe o app que abre em janela pequena flutuante (PIP) no canto da tela, por cima do Painel.",
+            "Abrir PIP 1" to "Abre agora o app PIP 1 em janela flutuante.",
+            "Abrir PIP 2" to "Abre agora o app PIP 2 em janela flutuante.",
+            "Abrir PIP 3" to "Abre agora o app PIP 3 em janela flutuante.",
+            "Ativar PIP duplo" to "Permite abrir duas janelas flutuantes ao mesmo tempo.",
+            "Modo" to "Define o escurecimento da tela: Automático (noite das 18h às 5h), Farol (escurece quando o farol acende), Dia ou Noite fixo.",
+            "Fundo atual" to "Escolhe a cor de fundo da tela inicial.",
+            "Foto de fundo" to "Usa uma foto sua como fundo da tela inicial.",
+            "Remover foto de fundo" to "Tira a foto de fundo e volta para a cor escolhida.",
+            "Fundo por terreno (câmera)" to "Em breve: o fundo mudaria conforme o terreno visto pela câmera. Ainda não disponível.",
+            "Mostrar data no topo" to "Mostra ou esconde a data no canto superior esquerdo da tela inicial.",
+            "Mostrar mini-player" to "Mostra ou esconde o título da música tocando na barra de baixo.",
+            "Mostrar relógio" to "Mostra ou esconde o relógio no canto direito da barra de baixo.",
+            "Ajustes do carro" to "Abre os ajustes originais do carro da multimídia.",
+            "Carro original" to "Abre o aplicativo original do carro, com as informações de fábrica.",
+            "Câmera 360°" to "Abre o aplicativo da câmera 360° da multimídia.",
+            "Diagnóstico Painel" to "Abre a tela técnica que lê os sinais da multimídia (farol, ré, volante). Serve para eu ajustar o Painel ao seu carro.",
+            "Caixa CAN" to "Mostra se há uma caixa CANBUS ligada ao carro. Sem ela não há leitura de portas, combustível etc.",
+            "Configurações do CANBUS" to "Em breve: ajustes da caixa CANBUS. Ainda não disponível.",
+            "Entrada de vídeo (Avin)" to "Abre os ajustes da entrada de vídeo usada pela câmera de ré.",
+            "Linhas de guia" to "Em breve: linhas de orientação sobre a câmera de ré. Ainda não disponível.",
+            "Aprender botões" to "Abre o ajuste de botões do volante para você ensinar o que cada tecla faz.",
+            "Abrir ajustes de fábrica" to "Abre as configurações de fábrica da multimídia. Mexa só se souber o que está fazendo.",
+            "Faixa do rádio" to "Mostra a região da faixa de FM usada pelo rádio (Brasil, 87,5 a 108 MHz).",
+            "Aumentar volume" to "Aumenta o volume da música em um passo.",
+            "Diminuir volume" to "Diminui o volume da música em um passo.",
+            "Abrir equalizador" to "Abre o equalizador de som da multimídia.",
+            "Acesso à música" to "Permite que o Painel leia título, artista e capa da música do player. Se estiver como 'Toque para liberar', toque e ative o Painel Hilux.",
+            "Mostrar letra (precisa de internet)" to "Mostra a letra da música em tempo real no cartão de música. Busca a letra na internet.",
+            "Microfone ligado" to "Liga ou desliga o microfone da multimídia.",
+            "Deslizar para a esquerda abre os apps" to "Ao deslizar o dedo para a esquerda na tela inicial, abre o menu de apps.",
+            "Temperatura limite do motor" to "Temperatura a partir da qual o Painel mostra o alerta de motor quente. Só funciona com OBD-II.",
+            "Testar alertas" to "Mostra os alertas na tela para você ver como ficam.",
+            "Categoria" to "Tipo de sensor de pneus. Sem CANBUS, não há leitura de pneus.",
+            "Pressão mínima" to "Pressão abaixo da qual o Painel avisa pneu baixo.",
+            "Pressão máxima" to "Pressão acima da qual o Painel avisa pneu muito cheio.",
+            "Unidade" to "Unidade usada nas medidas (pressão ou temperatura).",
+            "Sensor FL" to "Sensor do pneu dianteiro esquerdo.",
+            "Sensor FR" to "Sensor do pneu dianteiro direito.",
+            "Sensor RL" to "Sensor do pneu traseiro esquerdo.",
+            "Sensor RR" to "Sensor do pneu traseiro direito.",
+            "Conectar adaptador OBD-II" to "Em breve: conexão com um adaptador OBD-II Bluetooth para ler temperatura do motor e bateria. Ainda não disponível.",
+            "Ampliar toda a interface dos ajustes" to "Aumenta o tamanho dos textos e botões desta tela de ajustes.",
+            "Painel Hilux" to "Versão do Painel instalada.",
+            "Veículo" to "Modelo do veículo em que o Painel foi feito.",
+            "Multimídia" to "Modelo da multimídia e versão do Android.",
+            "Chave TomTom (trânsito ao vivo)" to "Chave gratuita da TomTom que libera o trânsito ao vivo na rota do mapa (cores nos trechos lentos e o atraso). Sem ela a rota aparece sem trânsito.",
+            "Como conseguir a chave (grátis)" to "Abre o site da TomTom para você criar uma conta gratuita e gerar a chave.",
+            "Limpar a rota da tela inicial" to "Apaga a rota e a faixa de tempo do mapa da tela inicial."
+        )
+        val r = h[t] ?: return null
+        return if (r.isEmpty()) null else r
+    }
+
+    private fun showHelp(title: String, text: String) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("Entendi", null).show()
+    }
+
     private fun settingRow(r: SRow): View {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
@@ -1967,6 +2059,15 @@ class MainActivity : Activity() {
         row.background = bg(Color.WHITE, 12)
         row.setPadding(d(22), 0, d(18), 0)
         row.addView(text(r.title, 21, TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
+        helpFor(r.title)?.let { ht ->
+            val q = text("?", 16, Color.parseColor("#9AA4B5"), true)
+            q.gravity = Gravity.CENTER
+            q.background = oval(Color.parseColor("#F0F2F6"))
+            q.setOnClickListener { showHelp(r.title, ht) }
+            val qp = LinearLayout.LayoutParams(d(34), d(34))
+            qp.rightMargin = d(14)
+            row.addView(q, qp)
+        }
         when (r.kind) {
             1 -> {
                 if (r.value.isNotEmpty()) {
