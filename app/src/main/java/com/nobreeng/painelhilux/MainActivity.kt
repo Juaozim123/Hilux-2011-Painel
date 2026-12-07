@@ -224,6 +224,12 @@ class MainActivity : Activity() {
         val night = when (mode) {
             "Dia" -> false
             "Noite" -> true
+            "Farol" -> {
+                // muitas multimídias trocam o modo noturno do Android pelo fio do farol
+                val ui = (getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager).nightMode
+                val cfg = applicationContext.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+                ui == android.app.UiModeManager.MODE_NIGHT_YES || cfg == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            }
             else -> {
                 val h = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Fortaleza"))
                     .get(java.util.Calendar.HOUR_OF_DAY)
@@ -1203,7 +1209,7 @@ class MainActivity : Activity() {
                     tog("Ativar PIP duplo", "dualpip", false)) },
                 SPage("Dia/Noite") { listOf(
                     sec("Tema"),
-                    seg("Modo", "daynight", arrayOf("Automático", "Dia", "Noite"))) },
+                    seg("Modo", "daynight", arrayOf("Automático", "Farol", "Dia", "Noite"))) },
                 SPage("Fundo") { listOf(
                     sec("Fundo da tela inicial"),
                     nav("Fundo atual", "Liso claro"),
