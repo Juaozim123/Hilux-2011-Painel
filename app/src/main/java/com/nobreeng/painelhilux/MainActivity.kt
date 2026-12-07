@@ -347,7 +347,7 @@ class MainActivity : Activity() {
     }
 
     private fun applyDayNight() {
-        val mode = prefs.getString("daynight", "Automático") ?: "Automático"
+        val mode = prefs.getString("daynight", "Farol") ?: "Farol"
         val night = when (mode) {
             "Dia" -> false
             "Noite" -> true
@@ -1884,7 +1884,7 @@ class MainActivity : Activity() {
                     tog("Ativar PIP duplo", "dualpip", false)) },
                 SPage("Dia/Noite") { listOf(
                     sec("Tema"),
-                    seg("Modo", "daynight", arrayOf("Automático", "Farol", "Dia", "Noite"))) },
+                    seg("Modo", "daynight", arrayOf("Farol", "Automático", "Dia", "Noite"))) },
                 SPage("Fundo") { listOf(
                     sec("Fundo da tela inicial"),
                     nav("Fundo atual", prefs.getString("bgname", "Azul claro") ?: "Azul claro") { pickBackground() },
