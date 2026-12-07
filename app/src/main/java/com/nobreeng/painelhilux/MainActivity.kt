@@ -137,6 +137,7 @@ class MainActivity : Activity() {
         buildHome()
         buildDrawer()
         buildSettingsScreen()
+        buildRadioScreen()
         val shell = FrameLayout(this)
         shellView = shell
         shell.setBackgroundColor(Color.parseColor("#E4EAF3"))
@@ -796,7 +797,15 @@ class MainActivity : Activity() {
         musicTitle = text("Música", 26, TEXT, true)
         musicTitle.maxLines = 1
         musicTitle.ellipsize = android.text.TextUtils.TruncateAt.END
-        card.addView(musicTitle)
+        val titleRow = LinearLayout(this)
+        titleRow.gravity = Gravity.CENTER_VERTICAL
+        titleRow.addView(musicTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val radioChip = text("📻 Rádio", 17, ACCENT)
+        radioChip.background = bg(Color.parseColor("#E3E9F3"), 14)
+        radioChip.setPadding(d(12), d(4), d(12), d(4))
+        radioChip.setOnClickListener { openRadio() }
+        titleRow.addView(radioChip)
+        card.addView(titleRow)
         musicArtist = text("Controla o player do iPhone", 17, SUB)
         musicArtist.maxLines = 1
         musicArtist.ellipsize = android.text.TextUtils.TruncateAt.END
@@ -1117,6 +1126,7 @@ class MainActivity : Activity() {
     }
 
     private fun goHome() {
+        closeRadio()
         closeSettingsScreen()
         closeDrawer()
     }
@@ -1160,7 +1170,7 @@ class MainActivity : Activity() {
             return ic
         }
         icon(8, 76) { setNavHidden(true) }
-        icon(0, 70) { if (setOpen) closeSettingsScreen() else if (drawerOpen) closeDrawer() }
+        icon(0, 70) { if (radioOpen) closeRadio() else if (setOpen) closeSettingsScreen() else if (drawerOpen) closeDrawer() }
         icon(10, 70) { goHome() }
 
         // mini-player
@@ -1627,6 +1637,26 @@ class MainActivity : Activity() {
             }
         }
         return row
+    }
+
+    private lateinit var radioScreen: RadioScreen
+    private var radioOpen = false
+
+    private fun buildRadioScreen() {
+        radioScreen = RadioScreen(this, { d(it) }) { closeRadio() }
+        radioScreen.visibility = View.GONE
+        root.addView(radioScreen, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    private fun openRadio() {
+        radioOpen = true
+        radioScreen.open()
+        radioScreen.visibility = View.VISIBLE
+    }
+
+    private fun closeRadio() {
+        radioOpen = false
+        radioScreen.visibility = View.GONE
     }
 
     private fun openSettingsScreen() {
