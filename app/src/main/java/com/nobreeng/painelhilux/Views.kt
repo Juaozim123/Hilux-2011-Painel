@@ -528,13 +528,23 @@ class RailIcon(ctx: Context, var kind: Int) : View(ctx) {
         when (kind) {
             0 -> { path.moveTo(15f, 5f); path.lineTo(8f, 12f); path.lineTo(15f, 19f); c.drawPath(path, p) }
             1 -> {
-                c.drawCircle(12f, 12f, 3.6f, p)
-                for (i in 0 until 8) {
-                    val a = Math.toRadians(i * 45.0)
-                    val cs = Math.cos(a).toFloat(); val sn = Math.sin(a).toFloat()
-                    c.drawLine(12f + 6.4f * cs, 12f + 6.4f * sn, 12f + 8.8f * cs, 12f + 8.8f * sn, p)
+                // engrenagem: 8 dentes (raio 9.4 / vale 7) e furo central
+                val n = 8
+                for (i in 0 until n) {
+                    val a0 = Math.PI * 2 * i / n
+                    val st = Math.PI * 2 / n
+                    val pts = doubleArrayOf(-0.17, -0.10, 0.10, 0.17)
+                    val rs = floatArrayOf(7f, 9.4f, 9.4f, 7f)
+                    for (j in 0 until 4) {
+                        val a = a0 + st * (0.5 + pts[j] * 2.0 * 0.5 * 1.0 + 0.0)
+                        val x = 12f + rs[j] * Math.cos(a).toFloat()
+                        val y = 12f + rs[j] * Math.sin(a).toFloat()
+                        if (i == 0 && j == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
                 }
-                c.drawCircle(12f, 12f, 6.4f, p)
+                path.close()
+                c.drawPath(path, p)
+                c.drawCircle(12f, 12f, 3.2f, p)
             }
             2 -> {
                 path.moveTo(3.5f, 11f); path.lineTo(12f, 4f); path.lineTo(20.5f, 11f)
