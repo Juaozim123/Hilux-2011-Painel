@@ -63,6 +63,8 @@ class MainActivity : Activity() {
     private var mapCar: MapCardView? = null
     private var osm: org.osmdroid.views.MapView? = null
     private var osmFixed = false
+    private var mapZoom = 17.0
+    private var zoomKmh = 0f
     private lateinit var drawer: FrameLayout
     private lateinit var cpPanel: LinearLayout
     private lateinit var segM: TextView
@@ -96,7 +98,10 @@ class MainActivity : Activity() {
             speedTv.text = (l.speed * 3.6f).toInt().toString()
             mapCar?.update(true, l.speed * 3.6f, if (l.hasBearing()) l.bearing else (mapCar?.bearing ?: 0f))
             osm?.let {
-                if (!osmFixed) { it.controller.setZoom(17.0); osmFixed = true }
+                // zoom dinâmico: parado/devagar bem perto (vê as entradas de pista), rápido mais aberto
+                val kmh = l.speed * 3.6f
+                val z = if (kmh < 25) 18.0 else if (kmh < 55) 17.0 else if (kmh < 90) 16.0 else 15.0
+                if (!osmFixed || (z != mapZoom && Math.abs(kmh - zoomKmh) > 6)) { it.controller.setZoom(z); mapZoom = z; zoomKmh = kmh; osmFixed = true }
                 it.controller.setCenter(org.osmdroid.util.GeoPoint(l.latitude, l.longitude))
             }
         }
@@ -961,7 +966,6 @@ class MainActivity : Activity() {
         etaBar?.visibility = View.GONE
         osm?.let { mv -> for (l in routeLines) mv.overlays.remove(l); mv.invalidate() }
         routeLines.clear()
-        osm?.controller?.setZoom(17.0)
     }
 
     private fun showRoute(name: String, dest: String) {
@@ -1020,19 +1024,6 @@ class MainActivity : Activity() {
         }
         line(0, r.points.size - 1, Color.parseColor("#2F6FC0"), d(9).toFloat())
         for (sg in r.segs) line(sg.from, sg.to, when (sg.level) { 3 -> Color.parseColor("#D93A3A"); 2 -> Color.parseColor("#F07B1C"); else -> Color.parseColor("#E8A317") }, d(9).toFloat())
-        // mantém o carro no centro e enquadra a rota inteira
-        var dLat = 0.0005
-        var dLon = 0.0005
-        for (p in r.points) {
-            dLat = maxOf(dLat, Math.abs(p[0] - me.latitude))
-            dLon = maxOf(dLon, Math.abs(p[1] - me.longitude))
-        }
-        try {
-            mv.post {
-                mv.zoomToBoundingBox(org.osmdroid.util.BoundingBox(me.latitude + dLat * 1.25, me.longitude + dLon * 1.25, me.latitude - dLat * 1.25, me.longitude - dLon * 1.25), false, d(30))
-                mv.controller.setCenter(org.osmdroid.util.GeoPoint(me.latitude, me.longitude))
-            }
-        } catch (e: Exception) { }
         mv.invalidate()
     }
 

@@ -94,7 +94,30 @@ object Route {
         }
         osrm("https://router.project-osrm.org/route/v1/driving/", from, to)?.let { return it }
         osrm("https://routing.openstreetmap.de/routed-car/route/v1/driving/", from, to)?.let { return it }
-        return osrm("https://routing.openstreetmap.de/routed-car/route/v1/driving/", from, to) ?: straight(from, to)
+        valhalla(from, to)?.let { return it }
+        return straight(from, to)
+    }
+
+    private fun valhalla(from: DoubleArray, to: DoubleArray): RouteInfo? {
+        val j = "{\"locations\":[{\"lat\":" + from[0] + ",\"lon\":" + from[1] + "},{\"lat\":" + to[0] + ",\"lon\":" + to[1] + "}],\"costing\":\"auto\",\"directions_options\":{\"units\":\"kilometers\"}}"
+        val body = get("https://valhalla1.openstreetmap.de/route?json=" + URLEncoder.encode(j, "UTF-8")) ?: return null
+        return try {
+            val tr = JSONObject(body).getJSONObject("trip")
+            val sm = tr.getJSONObject("summary")
+            val enc = tr.getJSONArray("legs").getJSONObject(0).getString("shape")
+            val pts = ArrayList<DoubleArray>()
+            var i = 0; var lat = 0; var lon = 0
+            while (i < enc.length()) {
+                var sh = 0; var res = 0; var b: Int
+                do { b = enc[i++].code - 63; res = res or ((b and 31) shl sh); sh += 5 } while (b >= 32)
+                lat += if (res and 1 != 0) (res shr 1).inv() else res shr 1
+                sh = 0; res = 0
+                do { b = enc[i++].code - 63; res = res or ((b and 31) shl sh); sh += 5 } while (b >= 32)
+                lon += if (res and 1 != 0) (res shr 1).inv() else res shr 1
+                pts.add(doubleArrayOf(lat / 1e6, lon / 1e6))
+            }
+            RouteInfo(pts, sm.getDouble("time").toInt(), 0, (sm.getDouble("length") * 1000).toInt(), emptyList(), false)
+        } catch (e: Exception) { null }
     }
 
     /** Último recurso: linha reta com tempo estimado a 40 km/h, só para mostrar o destino no mapa. */
