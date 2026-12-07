@@ -107,7 +107,7 @@ object Route {
             val enc = tr.getJSONArray("legs").getJSONObject(0).getString("shape")
             val pts = ArrayList<DoubleArray>()
             var i = 0; var lat = 0; var lon = 0
-            while (i < enc.length()) {
+            while (i < enc.length) {
                 var sh = 0; var res = 0; var b: Int
                 do { b = enc[i++].code - 63; res = res or ((b and 31) shl sh); sh += 5 } while (b >= 32)
                 lat += if (res and 1 != 0) (res shr 1).inv() else res shr 1
