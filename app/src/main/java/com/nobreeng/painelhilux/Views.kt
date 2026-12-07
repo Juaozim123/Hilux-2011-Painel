@@ -511,7 +511,7 @@ class TruckView(ctx: Context) : View(ctx) {
 }
 
 /** Ícones de linha da lista de categorias dos ajustes (estilo DuDu). */
-class RailIcon(ctx: Context, private val kind: Int) : View(ctx) {
+class RailIcon(ctx: Context, var kind: Int) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     var tint: Int = Color.parseColor("#3B4658")
         set(v) { field = v; invalidate() }
@@ -565,6 +565,26 @@ class RailIcon(ctx: Context, private val kind: Int) : View(ctx) {
                 c.drawRoundRect(RectF(4f, 6f, 20f, 18f), 3f, 3f, p)
                 p.style = Paint.Style.FILL
                 c.drawCircle(8.5f, 12f, 1f, p); c.drawCircle(12f, 12f, 1f, p); c.drawCircle(15.5f, 12f, 1f, p)
+            }
+            8 -> { path.moveTo(5f, 9f); path.lineTo(12f, 16f); path.lineTo(19f, 9f); c.drawPath(path, p) }
+            9 -> {
+                path.moveTo(7f, 7.5f); path.lineTo(17f, 16.5f); path.lineTo(12f, 21f); path.lineTo(12f, 3f)
+                path.lineTo(17f, 7.5f); path.lineTo(7f, 16.5f)
+                c.drawPath(path, p)
+            }
+            10 -> c.drawCircle(12f, 12f, 8f, p)
+            11 -> { path.moveTo(8f, 5.5f); path.lineTo(18.5f, 12f); path.lineTo(8f, 18.5f); path.close(); c.drawPath(path, p) }
+            12 -> {
+                c.drawCircle(8f, 8f, 2.6f, p); c.drawCircle(16f, 8f, 2.6f, p)
+                c.drawCircle(8f, 16f, 2.6f, p); c.drawCircle(16f, 16f, 2.6f, p)
+            }
+            13 -> { c.drawLine(12f, 5f, 12f, 19f, p); c.drawLine(5f, 12f, 19f, 12f, p) }
+            14 -> { c.drawLine(9f, 6f, 9f, 18f, p); c.drawLine(15f, 6f, 15f, 18f, p) }
+            15 -> { path.moveTo(5f, 15f); path.lineTo(12f, 8f); path.lineTo(19f, 15f); c.drawPath(path, p) }
+            16 -> {
+                path.moveTo(5f, 10f); path.lineTo(5f, 14f); path.lineTo(8.5f, 14f); path.lineTo(13f, 18f)
+                path.lineTo(13f, 6f); path.lineTo(8.5f, 10f); path.close()
+                c.drawPath(path, p)
             }
             else -> {
                 c.drawCircle(12f, 12f, 8.5f, p)

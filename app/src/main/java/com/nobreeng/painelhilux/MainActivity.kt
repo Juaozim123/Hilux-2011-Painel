@@ -128,6 +128,7 @@ class MainActivity : Activity() {
         root.scaleX = k
         root.scaleY = k
         shell.addView(buildNav(), FrameLayout.LayoutParams(MATCH, navH, Gravity.BOTTOM))
+        shell.addView(buildNavHandle(), FrameLayout.LayoutParams(d(90), d(34), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         setContentView(shell)
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 11)
@@ -294,7 +295,9 @@ class MainActivity : Activity() {
     private fun refreshStates() {
         val am = audio()
         playBtn.text = if (am.isMusicActive) "❚❚" else "▶"
-        navPlay.text = playBtn.text
+        navPlay.kind = if (am.isMusicActive) 14 else 11
+        navPlay.invalidate()
+        navSub.text = if (am.isMusicActive) "Tocando" else "Parado"
         volText.text = "Volume " + am.getStreamVolume(AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         sideMic.state = if (am.isMicrophoneMute) 3 else 0
     }
@@ -904,17 +907,24 @@ class MainActivity : Activity() {
 
     // ---------- barra inferior fixa (estilo DuDu) ----------
 
-    private val NAV = 56
-    private lateinit var navPlay: TextView
+    private val NAV = 60
+    private val NAV_SLOTS = 5
+    private lateinit var navPlay: RailIcon
+    private lateinit var navSub: TextView
+    private lateinit var navBar: LinearLayout
+    private lateinit var navHandle: View
+    private var navHidden = false
     private val navSlots = ArrayList<FrameLayout>()
+    private val NAVGREY = Color.parseColor("#5A6577")
 
     private fun navApp(i: Int): AppEntry? {
         val k = prefs.getString("nav$i", null)
         if (k != null) return apps.firstOrNull { appKey(it) == k }
         return when (i) {
-            0 -> AppUtils.find(apps, "Deezer")
-            1 -> AppUtils.find(apps, "Maps", "Mapas")
-            else -> AppUtils.find(apps, "ZLINK")
+            0 -> AppUtils.find(apps, "Maps", "Mapas")
+            1 -> AppUtils.find(apps, "Deezer")
+            2 -> AppUtils.find(apps, "ZLINK")
+            else -> null
         }
     }
 
@@ -924,13 +934,15 @@ class MainActivity : Activity() {
             slot.removeAllViews()
             val a = navApp(i)
             if (a != null) {
+                slot.background = null
                 val img = ImageView(this)
                 img.setImageDrawable(a.icon)
-                slot.addView(img, FrameLayout.LayoutParams(d(40), d(40), Gravity.CENTER))
+                slot.addView(img, FrameLayout.LayoutParams(d(42), d(42), Gravity.CENTER))
             } else {
-                val p = text("+", 30, SUB, true)
-                p.gravity = Gravity.CENTER
-                slot.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
+                slot.background = bg(Color.parseColor("#ECEFF4"), 11)
+                val pl = RailIcon(this, 13)
+                pl.tint = Color.parseColor("#9AA4B5")
+                slot.addView(pl, FrameLayout.LayoutParams(d(26), d(26), Gravity.CENTER))
             }
         }
     }
@@ -950,70 +962,116 @@ class MainActivity : Activity() {
         closeDrawer()
     }
 
+    private fun setNavHidden(h: Boolean) {
+        navHidden = h
+        navBar.visibility = if (h) View.GONE else View.VISIBLE
+        navHandle.visibility = if (h) View.VISIBLE else View.GONE
+        val hh = resources.displayMetrics.heightPixels
+        val k = if (h) 1f else (hh - d(NAV)) / hh.toFloat()
+        root.animate().scaleX(k).scaleY(k).setDuration(180).start()
+    }
+
+    private fun buildNavHandle(): View {
+        val hnd = FrameLayout(this)
+        hnd.background = bg(Color.parseColor("#F4F7FC"), 16)
+        val ic = RailIcon(this, 15)
+        ic.tint = NAVGREY
+        hnd.addView(ic, FrameLayout.LayoutParams(d(30), d(30), Gravity.CENTER))
+        hnd.setOnClickListener { setNavHidden(false) }
+        hnd.visibility = View.GONE
+        navHandle = hnd
+        return hnd
+    }
+
     private fun buildNav(): LinearLayout {
         val n = LinearLayout(this)
         n.orientation = LinearLayout.HORIZONTAL
         n.gravity = Gravity.CENTER_VERTICAL
-        n.setBackgroundColor(Color.parseColor("#F4F7FC"))
-        n.setPadding(d(14), 0, d(14), 0)
+        n.setBackgroundColor(Color.parseColor("#F9FAFD"))
+        n.setPadding(d(18), 0, d(18), 0)
+        navBar = n
 
-        fun ib(label: String, w: Int, long: (() -> Unit)? = null, act: () -> Unit): TextView {
-            val t = text(label, 30, TEXT, true)
-            t.gravity = Gravity.CENTER
-            t.setOnClickListener { act() }
-            if (long != null) t.setOnLongClickListener { long(); true }
-            n.addView(t, LinearLayout.LayoutParams(d(w), MATCH))
-            return t
+        fun icon(kind: Int, w: Int, act: () -> Unit): RailIcon {
+            val ic = RailIcon(this, kind)
+            ic.tint = NAVGREY
+            val box = FrameLayout(this)
+            box.addView(ic, FrameLayout.LayoutParams(d(30), d(30), Gravity.CENTER))
+            box.setOnClickListener { act() }
+            n.addView(box, LinearLayout.LayoutParams(d(w), MATCH))
+            return ic
         }
-        ib("‹", 64) { if (setOpen) closeSettingsScreen() else if (drawerOpen) closeDrawer() }
-        ib("○", 64) { goHome() }
-        ib("−", 60) { changeVol(false) }
-        ib("+", 60) { changeVol(true) }
+        icon(8, 76) { setNavHidden(true) }
+        icon(0, 70) { if (setOpen) closeSettingsScreen() else if (drawerOpen) closeDrawer() }
+        icon(10, 70) { goHome() }
 
+        // mini-player
         val mp = LinearLayout(this)
         mp.orientation = LinearLayout.HORIZONTAL
         mp.gravity = Gravity.CENTER_VERTICAL
-        mp.background = bg(Color.parseColor("#E9EEF7"), 18)
-        mp.setPadding(d(14), 0, d(6), 0)
-        mp.addView(text("♫", 26, ACCENT, true))
-        val tt = text("  Música", 20, TEXT, true)
-        mp.addView(tt, LinearLayout.LayoutParams(0, WRAP, 1f))
-        navPlay = text("▶", 24, TEXT, true)
-        navPlay.gravity = Gravity.CENTER
-        navPlay.setOnClickListener {
+        mp.setPadding(d(16), 0, d(8), 0)
+        val note = FrameLayout(this)
+        note.background = bg(Color.parseColor("#F1F4FA"), 10)
+        val nt = text("♫", 26, Color.parseColor("#5F86C4"), true)
+        nt.gravity = Gravity.CENTER
+        note.addView(nt, FrameLayout.LayoutParams(MATCH, MATCH))
+        mp.addView(note, LinearLayout.LayoutParams(d(44), d(44)))
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(d(14), 0, 0, 0)
+        col.addView(text("Música", 18, TEXT))
+        navSub = text("Parado", 15, SUB)
+        col.addView(navSub)
+        mp.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
+        navPlay = RailIcon(this, 11)
+        navPlay.tint = NAVGREY
+        val pb = FrameLayout(this)
+        pb.addView(navPlay, FrameLayout.LayoutParams(d(30), d(30), Gravity.CENTER))
+        pb.setOnClickListener {
             sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             ui.postDelayed({ refreshStates() }, 700)
         }
-        mp.addView(navPlay, LinearLayout.LayoutParams(d(54), MATCH))
-        val mpp = LinearLayout.LayoutParams(d(250), d(44))
-        mpp.setMargins(d(10), 0, d(14), 0)
-        n.addView(mp, mpp)
+        mp.addView(pb, LinearLayout.LayoutParams(d(56), MATCH))
+        n.addView(mp, LinearLayout.LayoutParams(d(300), MATCH))
 
-        for (i in 0..2) {
-            val slot = FrameLayout(this)
-            slot.setOnClickListener {
+        // atalhos: [slot 0] [tile verde = todos os apps] [slots 1..4]
+        fun slot(i: Int) {
+            val s = FrameLayout(this)
+            s.setOnClickListener {
                 val a = navApp(i)
                 if (a == null) pickNavApp(i) else AppUtils.launch(this, a)
             }
-            slot.setOnLongClickListener { pickNavApp(i); true }
-            navSlots.add(slot)
-            n.addView(slot, LinearLayout.LayoutParams(d(62), MATCH))
+            s.setOnLongClickListener { pickNavApp(i); true }
+            navSlots.add(s)
+            val p = LinearLayout.LayoutParams(d(46), d(46))
+            p.leftMargin = d(10); p.rightMargin = d(10)
+            n.addView(s, p)
         }
+        slot(0)
+        val allApps = FrameLayout(this)
+        allApps.background = bg(Color.parseColor("#7FAE45"), 11)
+        val ai = RailIcon(this, 12)
+        ai.tint = Color.WHITE
+        allApps.addView(ai, FrameLayout.LayoutParams(d(30), d(30), Gravity.CENTER))
+        allApps.setOnClickListener { if (drawerOpen) closeDrawer() else openDrawer() }
+        allApps.setOnLongClickListener { openSettingsScreen(); true }
+        val ap = LinearLayout.LayoutParams(d(46), d(46))
+        ap.leftMargin = d(10); ap.rightMargin = d(10)
+        n.addView(allApps, ap)
+        for (i in 1 until NAV_SLOTS) slot(i)
         refreshNavSlots()
+        if (!prefs.getBoolean("dock", true)) for (s in navSlots) s.visibility = View.GONE
 
         n.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        ib("▦", 54) { if (drawerOpen) closeDrawer() else openDrawer() }
-        ib("✱", 54) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
-        ib("≋", 54) { openSettings(Settings.ACTION_WIFI_SETTINGS) }
-        ib("⚙", 54) { if (setOpen) closeSettingsScreen() else openSettingsScreen() }
+        icon(9, 60) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
+        icon(5, 60) { openSettings(Settings.ACTION_WIFI_SETTINGS) }
         val clock = android.widget.TextClock(this)
         clock.format24Hour = "HH:mm"
         clock.format12Hour = "HH:mm"
         clock.timeZone = "America/Fortaleza"
-        clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(26).toFloat())
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(28).toFloat())
         clock.setTextColor(TEXT)
-        clock.setTypeface(clock.typeface, Typeface.BOLD)
         clock.gravity = Gravity.CENTER
+        clock.setOnLongClickListener { openSettingsScreen(); true }
         n.addView(clock, LinearLayout.LayoutParams(d(96), MATCH))
         return n
     }
@@ -1089,11 +1147,13 @@ class MainActivity : Activity() {
                     soon("Personalizar layout principal"),
                     sec("Barra de atalhos (DOCK)"),
                     tog("Mostrar atalhos na barra inferior", "dock", true),
-                    nav("Atalho 1", appName(0)) { pickNavApp(0); },
+                    nav("Atalho 1", appName(0)) { pickNavApp(0) },
                     nav("Atalho 2", appName(1)) { pickNavApp(1) },
                     nav("Atalho 3", appName(2)) { pickNavApp(2) },
+                    nav("Atalho 4", appName(3)) { pickNavApp(3) },
+                    nav("Atalho 5", appName(4)) { pickNavApp(4) },
                     nav("Restaurar atalhos padrão") {
-                        prefs.edit().remove("nav0").remove("nav1").remove("nav2").apply(); refreshNavSlots(); renderSettings(); toast("Atalhos restaurados")
+                        prefs.edit().remove("nav0").remove("nav1").remove("nav2").remove("nav3").remove("nav4").apply(); refreshNavSlots(); renderSettings(); toast("Atalhos restaurados")
                     }) },
                 SPage("Apps") { listOf(
                     sec("Menu de apps"),
