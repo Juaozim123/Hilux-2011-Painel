@@ -1236,12 +1236,12 @@ class MainActivity : Activity() {
             val it = LinearLayout(this)
             it.orientation = LinearLayout.HORIZONTAL
             it.gravity = Gravity.CENTER_VERTICAL
-            it.setPadding(d(22), 0, d(8), 0)
+            it.setPadding(d(14), 0, d(4), 0)
             if (on) it.background = bg(Color.WHITE, 12)
             val ic = RailIcon(this, icon)
             ic.tint = if (on) Color.parseColor("#1D2733") else Color.parseColor("#4A5568")
             it.addView(ic, LinearLayout.LayoutParams(d(28), d(28)))
-            val t = text(label, 21, if (on) Color.parseColor("#1D2733") else Color.parseColor("#4A5568"))
+            val t = text(label, 19, if (on) Color.parseColor("#1D2733") else Color.parseColor("#4A5568"))
             t.setPadding(d(14), 0, 0, 0)
             it.addView(t)
             it.setOnClickListener { click() }
