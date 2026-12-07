@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Rect
@@ -1546,9 +1547,9 @@ class MainActivity : Activity() {
         if (!prefs.getBoolean("dock", true)) for (s in navSlots) s.visibility = View.GONE
 
         n.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        icon(1, 60) { if (setOpen) closeSettingsScreen() else openSettingsScreen() }
         icon(9, 60) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
         icon(5, 60) { openSettings(Settings.ACTION_WIFI_SETTINGS) }
+        icon(1, 60) { if (setOpen) closeSettingsScreen() else openSettingsScreen() }
         val clock = android.widget.TextClock(this)
         clock.format24Hour = "HH:mm"
         clock.format12Hour = "HH:mm"
