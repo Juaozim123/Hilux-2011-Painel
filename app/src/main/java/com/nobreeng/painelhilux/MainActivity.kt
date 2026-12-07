@@ -86,6 +86,7 @@ class MainActivity : Activity() {
     private val poll = object : Runnable {
         override fun run() {
             refreshStates()
+            applyDayNight()
             ui.postDelayed(this, 1500)
         }
     }
@@ -129,7 +130,13 @@ class MainActivity : Activity() {
         root.scaleY = k
         shell.addView(buildNav(), FrameLayout.LayoutParams(MATCH, navH, Gravity.BOTTOM))
         shell.addView(buildNavHandle(), FrameLayout.LayoutParams(d(90), d(34), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        nightOverlay = View(this)
+        nightOverlay.setBackgroundColor(Color.BLACK)
+        nightOverlay.alpha = 0f
+        nightOverlay.isClickable = false
+        shell.addView(nightOverlay, 1, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(shell)
+        applyDayNight()
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 11)
         }
@@ -188,6 +195,13 @@ class MainActivity : Activity() {
                     truck.visibility == View.VISIBLE && inView(truck, ev.rawX, ev.rawY)
             }
             MotionEvent.ACTION_UP -> {
+                val ddy = ev.rawY - downY
+                val hh = resources.displayMetrics.heightPixels
+                if (abs(ev.rawX - downX) < abs(ddy) && !setOpen) {
+                    // arrastar para cima a partir da borda de baixo mostra a barra; para baixo na barra esconde
+                    if (navHidden && downY > hh - d(70) && ddy < -d(50)) setNavHidden(false)
+                    else if (!navHidden && downY > hh - d(NAV) && ddy > d(50)) setNavHidden(true)
+                }
                 if (!skipSwipe) {
                     val dx = ev.rawX - downX
                     val dy = ev.rawY - downY
@@ -199,6 +213,26 @@ class MainActivity : Activity() {
             }
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    // ---------- dia e noite: Automático (por horário), Dia ou Noite ----------
+    private lateinit var nightOverlay: View
+    private var isNight = false
+
+    private fun applyDayNight() {
+        val mode = prefs.getString("daynight", "Automático") ?: "Automático"
+        val night = when (mode) {
+            "Dia" -> false
+            "Noite" -> true
+            else -> {
+                val h = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Fortaleza"))
+                    .get(java.util.Calendar.HOUR_OF_DAY)
+                h < 5 || h >= 18
+            }
+        }
+        if (night == isNight && nightOverlay.alpha == (if (night) 0.38f else 0f)) return
+        isNight = night
+        nightOverlay.animate().alpha(if (night) 0.38f else 0f).setDuration(600).start()
     }
 
     private fun inView(v: View, x: Float, y: Float): Boolean {
