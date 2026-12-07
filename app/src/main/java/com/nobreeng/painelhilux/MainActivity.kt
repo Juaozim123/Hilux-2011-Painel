@@ -117,7 +117,18 @@ class MainActivity : Activity() {
         root.addView(BackdropView(this), FrameLayout.LayoutParams(MATCH, MATCH))
         buildHome()
         buildDrawer()
-        setContentView(root)
+        buildSettingsScreen()
+        val shell = FrameLayout(this)
+        shell.setBackgroundColor(Color.parseColor("#C3CEE8"))
+        shell.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+        val navH = d(NAV)
+        root.pivotX = dm.widthPixels / 2f
+        root.pivotY = 0f
+        val k = (dm.heightPixels - navH) / dm.heightPixels.toFloat()
+        root.scaleX = k
+        root.scaleY = k
+        shell.addView(buildNav(), FrameLayout.LayoutParams(MATCH, navH, Gravity.BOTTOM))
+        setContentView(shell)
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 11)
         }
@@ -155,12 +166,13 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         // Botão Home: volta para a tela inicial
+        closeSettingsScreen()
         if (drawerOpen) closeDrawer()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (drawerOpen) closeDrawer()
+        if (setOpen) closeSettingsScreen() else if (drawerOpen) closeDrawer()
         // launcher: não fecha
     }
 
@@ -179,7 +191,7 @@ class MainActivity : Activity() {
                     val dx = ev.rawX - downX
                     val dy = ev.rawY - downY
                     if (abs(dx) > abs(dy) * 1.5f && abs(dx) > root.width * 0.1f) {
-                        if (dx < 0 && !drawerOpen) openDrawer()
+                        if (setOpen) { if (dx > 0) closeSettingsScreen() } else if (dx < 0 && !drawerOpen) openDrawer()
                         else if (dx > 0 && drawerOpen) closeDrawer()
                     }
                 }
@@ -282,6 +294,7 @@ class MainActivity : Activity() {
     private fun refreshStates() {
         val am = audio()
         playBtn.text = if (am.isMusicActive) "❚❚" else "▶"
+        navPlay.text = playBtn.text
         volText.text = "Volume " + am.getStreamVolume(AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         sideMic.state = if (am.isMicrophoneMute) 3 else 0
     }
@@ -753,6 +766,7 @@ class MainActivity : Activity() {
             p.topMargin = d(8)
             panel.addView(r, p)
         }
+        addRow("Ajustes do painel  ›") { openSettingsScreen() }
         addRow("Wi-Fi") { openSettings(Settings.ACTION_WIFI_SETTINGS) }
         addRow("Bluetooth") { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
         addRow("Hotspot") { openTether() }
@@ -833,5 +847,253 @@ class MainActivity : Activity() {
             ShellAccess.run("settings put system screen_brightness_mode 0; settings put system screen_brightness $n")
         }.start()
         toast("Brilho " + (n * 100 / 255) + "%")
+    }
+
+    // ---------- barra inferior fixa (estilo DuDu) ----------
+
+    private val NAV = 56
+    private lateinit var navPlay: TextView
+    private val navSlots = ArrayList<FrameLayout>()
+
+    private fun navApp(i: Int): AppEntry? {
+        val k = prefs.getString("nav$i", null)
+        if (k != null) return apps.firstOrNull { appKey(it) == k }
+        return when (i) {
+            0 -> AppUtils.find(apps, "Deezer")
+            1 -> AppUtils.find(apps, "Maps", "Mapas")
+            else -> AppUtils.find(apps, "ZLINK")
+        }
+    }
+
+    private fun refreshNavSlots() {
+        for (i in navSlots.indices) {
+            val slot = navSlots[i]
+            slot.removeAllViews()
+            val a = navApp(i)
+            if (a != null) {
+                val img = ImageView(this)
+                img.setImageDrawable(a.icon)
+                slot.addView(img, FrameLayout.LayoutParams(d(40), d(40), Gravity.CENTER))
+            } else {
+                val p = text("+", 30, SUB, true)
+                p.gravity = Gravity.CENTER
+                slot.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
+            }
+        }
+    }
+
+    private fun pickNavApp(i: Int) {
+        val hid = hidSet()
+        val list = apps.filter { !hid.contains(appKey(it)) }
+        AlertDialog.Builder(this).setTitle("Atalho " + (i + 1) + " da barra")
+            .setItems(list.map { it.label }.toTypedArray()) { _, w ->
+                prefs.edit().putString("nav$i", appKey(list[w])).apply()
+                refreshNavSlots()
+            }.show()
+    }
+
+    private fun goHome() {
+        closeSettingsScreen()
+        closeDrawer()
+    }
+
+    private fun buildNav(): LinearLayout {
+        val n = LinearLayout(this)
+        n.orientation = LinearLayout.HORIZONTAL
+        n.gravity = Gravity.CENTER_VERTICAL
+        n.setBackgroundColor(Color.parseColor("#F4F7FC"))
+        n.setPadding(d(14), 0, d(14), 0)
+
+        fun ib(label: String, w: Int, long: (() -> Unit)? = null, act: () -> Unit): TextView {
+            val t = text(label, 30, TEXT, true)
+            t.gravity = Gravity.CENTER
+            t.setOnClickListener { act() }
+            if (long != null) t.setOnLongClickListener { long(); true }
+            n.addView(t, LinearLayout.LayoutParams(d(w), MATCH))
+            return t
+        }
+        ib("‹", 64) { if (setOpen) closeSettingsScreen() else if (drawerOpen) closeDrawer() }
+        ib("○", 64) { goHome() }
+        ib("−", 60) { changeVol(false) }
+        ib("+", 60) { changeVol(true) }
+
+        val mp = LinearLayout(this)
+        mp.orientation = LinearLayout.HORIZONTAL
+        mp.gravity = Gravity.CENTER_VERTICAL
+        mp.background = bg(Color.parseColor("#E9EEF7"), 18)
+        mp.setPadding(d(14), 0, d(6), 0)
+        mp.addView(text("♫", 26, ACCENT, true))
+        val tt = text("  Música", 20, TEXT, true)
+        mp.addView(tt, LinearLayout.LayoutParams(0, WRAP, 1f))
+        navPlay = text("▶", 24, TEXT, true)
+        navPlay.gravity = Gravity.CENTER
+        navPlay.setOnClickListener {
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            ui.postDelayed({ refreshStates() }, 700)
+        }
+        mp.addView(navPlay, LinearLayout.LayoutParams(d(54), MATCH))
+        val mpp = LinearLayout.LayoutParams(d(250), d(44))
+        mpp.setMargins(d(10), 0, d(14), 0)
+        n.addView(mp, mpp)
+
+        for (i in 0..2) {
+            val slot = FrameLayout(this)
+            slot.setOnClickListener {
+                val a = navApp(i)
+                if (a == null) pickNavApp(i) else AppUtils.launch(this, a)
+            }
+            slot.setOnLongClickListener { pickNavApp(i); true }
+            navSlots.add(slot)
+            n.addView(slot, LinearLayout.LayoutParams(d(62), MATCH))
+        }
+        refreshNavSlots()
+
+        n.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        ib("✱", 54) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
+        ib("≋", 54) { openSettings(Settings.ACTION_WIFI_SETTINGS) }
+        val clock = android.widget.TextClock(this)
+        clock.format24Hour = "HH:mm"
+        clock.format12Hour = "HH:mm"
+        clock.timeZone = "America/Fortaleza"
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(26).toFloat())
+        clock.setTextColor(TEXT)
+        clock.setTypeface(clock.typeface, Typeface.BOLD)
+        clock.gravity = Gravity.CENTER
+        n.addView(clock, LinearLayout.LayoutParams(d(96), MATCH))
+        return n
+    }
+
+    // ---------- tela de ajustes em colunas (estilo DuDu) ----------
+
+    private var setOpen = false
+    private var setCat = 0
+    private lateinit var setScreen: FrameLayout
+    private lateinit var setList: LinearLayout
+    private val setCatViews = ArrayList<TextView>()
+
+    private class SRow(val title: String, val sub: String, val action: (() -> Unit)?)
+
+    private fun setRows(cat: Int): List<SRow> {
+        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
+        return when (cat) {
+            0 -> listOf(
+                SRow("Corrigir horário", "Acerta o fuso para Fortaleza (UTC-3)") { fixTimeZone(true) },
+                SRow("Atualizar versão", "Baixa a versão mais nova do GitHub") { closeSettingsScreen(); checkUpdate() },
+                SRow("Sistema Android", "Configurações originais do sistema") { openSettings(Settings.ACTION_SETTINGS) }
+            )
+            1 -> listOf(
+                SRow("Apps ocultos", "Ver e mostrar de novo") { closeSettingsScreen(); tab = 3; refreshApps(); openDrawer() },
+                SRow("Restaurar atalhos da barra", "Volta Deezer, Mapas e ZLink") {
+                    prefs.edit().remove("nav0").remove("nav1").remove("nav2").apply(); refreshNavSlots(); toast("Atalhos restaurados")
+                },
+                SRow("Testar alertas", "Simula os avisos desenhados no carro") { closeSettingsScreen(); testAlerts() }
+            )
+            2 -> listOf(
+                SRow("Ajustes do carro", "App Car Settings da multimídia") { AppUtils.launch(this, AppUtils.find(apps, "Car Settings")) },
+                SRow("Carro original", "Tela original do veículo") { AppUtils.launch(this, AppUtils.find(apps, "Original Car")) },
+                SRow("Câmera 360°", "Abre o 360° View") { AppUtils.launch(this, AppUtils.find(apps, "360")) },
+                SRow("Diagnóstico Painel", "Testa sinais e câmeras do carro") { AppUtils.launch(this, AppUtils.find(apps, "Diagn")) }
+            )
+            3 -> listOf(
+                SRow("Equalizador", "Ajuste de som (DspSetting)") { AppUtils.launch(this, AppUtils.find(apps, "Dsp")) },
+                SRow("Microfone", "Liga ou desliga o microfone") { toggleMic() },
+                SRow("Volume +", "Aumenta o volume") { changeVol(true) },
+                SRow("Volume −", "Diminui o volume") { changeVol(false) }
+            )
+            4 -> listOf(
+                SRow("Internet do celular", "Rotina: Wi-Fi e hotspot do iPhone") { connectInternet() },
+                SRow("Wi-Fi", "Redes sem fio") { openSettings(Settings.ACTION_WIFI_SETTINGS) },
+                SRow("Bluetooth", "Dispositivos conectados") { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) },
+                SRow("Hotspot", "Compartilhar internet") { openTether() }
+            )
+            else -> listOf(
+                SRow("Painel Hilux", "Versão $ver", null),
+                SRow("Hilux 2011 3.0", "GearForce GR5-360 · Android 13", null)
+            )
+        }
+    }
+
+    private fun showSetCat(i: Int) {
+        setCat = i
+        for (k in setCatViews.indices) {
+            val on = k == i
+            setCatViews[k].background = bg(if (on) ACCENT else Color.TRANSPARENT, 18)
+            setCatViews[k].setTextColor(if (on) Color.WHITE else TEXT)
+        }
+        setList.removeAllViews()
+        for (r in setRows(i)) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.background = bg(Color.parseColor("#F3F6FB"), 18)
+            row.setPadding(d(22), d(14), d(22), d(14))
+            val col = LinearLayout(this)
+            col.orientation = LinearLayout.VERTICAL
+            col.addView(text(r.title, 23, TEXT, true))
+            col.addView(text(r.sub, 17, SUB))
+            row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (r.action != null) {
+                row.addView(text("›", 34, SUB, true))
+                row.setOnClickListener { r.action.invoke() }
+            }
+            val p = LinearLayout.LayoutParams(MATCH, WRAP)
+            p.bottomMargin = d(10)
+            setList.addView(row, p)
+        }
+    }
+
+    private fun buildSettingsScreen() {
+        setScreen = FrameLayout(this)
+        setScreen.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#D3DBEE"), Color.parseColor("#EEF1F7"))
+        )
+        setScreen.visibility = View.GONE
+        val back = text("‹ Voltar", 22, TEXT)
+        back.background = bg(Color.parseColor("#D9FFFFFF"), 22)
+        back.setPadding(d(22), d(8), d(22), d(8))
+        back.setOnClickListener { closeSettingsScreen() }
+        setScreen.addView(back, lp(WRAP, WRAP, d(40), d(40)))
+        setScreen.addView(text("Ajustes do painel", 28, TEXT, true), lp(WRAP, WRAP, d(200), d(42)))
+
+        val rail = LinearLayout(this)
+        rail.orientation = LinearLayout.VERTICAL
+        rail.background = bg(CARD, 26)
+        rail.setPadding(d(14), d(14), d(14), d(14))
+        val names = arrayOf("Sistema", "Início", "Veículo", "Som", "Conexões", "Sobre")
+        for (i in names.indices) {
+            val t = text(names[i], 23, TEXT, true)
+            t.setPadding(d(20), d(14), d(20), d(14))
+            t.setOnClickListener { showSetCat(i) }
+            val p = LinearLayout.LayoutParams(MATCH, WRAP)
+            p.bottomMargin = d(6)
+            rail.addView(t, p)
+            setCatViews.add(t)
+        }
+        setScreen.addView(rail, lp(d(250), d(480), d(40), d(110)))
+
+        val sc = ScrollView(this)
+        sc.background = bg(CARD, 26)
+        setList = LinearLayout(this)
+        setList.orientation = LinearLayout.VERTICAL
+        setList.setPadding(d(18), d(18), d(18), d(8))
+        sc.addView(setList, ViewGroup.LayoutParams(MATCH, WRAP))
+        clipRound(sc, 26)
+        setScreen.addView(sc, lp(d(900), d(480), d(310), d(110)))
+        root.addView(setScreen, FrameLayout.LayoutParams(MATCH, MATCH))
+        showSetCat(0)
+    }
+
+    private fun openSettingsScreen() {
+        if (setOpen) return
+        setOpen = true
+        showSetCat(setCat)
+        setScreen.visibility = View.VISIBLE
+    }
+
+    private fun closeSettingsScreen() {
+        if (!setOpen) return
+        setOpen = false
+        setScreen.visibility = View.GONE
     }
 }
