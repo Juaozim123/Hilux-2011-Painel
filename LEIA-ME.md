@@ -54,3 +54,6 @@ Obs.: o Shizuku precisa ser iniciado de novo a cada vez que a multimídia reinic
 1. Crie um repositório privado no GitHub e envie estes arquivos (inclusive a pasta .github).
 2. Aba Actions > "Gerar APK" > Run workflow (ou ele roda sozinho a cada envio).
 3. Quando terminar (uns 5 min), abra a execução e baixe "PainelHilux-apk" em Artifacts. Dentro do zip está o app-debug.apk.
+
+## Versoes
+Cada envio ao GitHub gera uma Release com o APK assinado pela chave fixa. O botao Atualizar versao do painel baixa dali.
