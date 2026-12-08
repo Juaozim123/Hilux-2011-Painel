@@ -1020,8 +1020,6 @@ class DiagActivity : Activity() {
         statsTv = st0
         st0.text = "Sinais captados: 0     Testes com sinal: 0     Sem sinal: 0"
         root.addView(st0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(6); it.bottomMargin = dp(4) })
-        val bar = LinearLayout(this)
-        bar.orientation = LinearLayout.HORIZONTAL
         bStart = btn("Iniciar")
         val bClear = btn("Limpar")
         val bSum = btn("Resumo do aparelho")
@@ -1043,19 +1041,24 @@ class DiagActivity : Activity() {
         val bCopy = btn("Copiar")
         val bShare = btn("Compartilhar")
         val bExp = btn("Exportar p/ Drive", true)
-        bar.addView(bWiz); bar.addView(bFil); bar.addView(bLive); bar.addView(bRnd); bar.addView(bExp); bar.addView(bStart); bar.addView(bClear); bar.addView(bSum); bar.addView(bSh)
-        val hs1 = HorizontalScrollView(this)
-        hs1.addView(bar)
-        root.addView(hs1)
-        val bar2 = LinearLayout(this)
-        bar2.orientation = LinearLayout.HORIZONTAL
         val bSens = btn("Sensores ao vivo")
         val bCam = btn("Câmeras (ré)")
         val bRaw = btn("Teclas cruas (10s)")
-        bar2.addView(bRep); bar2.addView(bDark); bar2.addView(bTrip); bar2.addView(bSpd); bar2.addView(bCt); bar2.addView(bHis); bar2.addView(bCfg); bar2.addView(bGps); bar2.addView(bSens); bar2.addView(bCam); bar2.addView(bRaw); bar2.addView(bApps); bar2.addView(bSave); bar2.addView(bCopy); bar2.addView(bShare)
-        val hs2 = HorizontalScrollView(this)
-        hs2.addView(bar2)
-        root.addView(hs2)
+        // principais sempre visíveis; o resto fica em abas para não virar uma fileira de botões
+        val prim = LinearLayout(this)
+        prim.orientation = LinearLayout.HORIZONTAL
+        prim.addView(bWiz); prim.addView(bStart); prim.addView(bExp)
+        root.addView(prim)
+        val tabRow = LinearLayout(this)
+        tabRow.orientation = LinearLayout.HORIZONTAL
+        val tabBtns = listOf("Testes", "Relatório", "Opções", "Marcar à mão").map { btn(it) }
+        for (tb in tabBtns) tabRow.addView(tb)
+        root.addView(tabRow)
+        val panel = LinearLayout(this)
+        panel.orientation = LinearLayout.HORIZONTAL
+        val hsPanel = HorizontalScrollView(this)
+        hsPanel.addView(panel)
+        root.addView(hsPanel)
 
         val body = LinearLayout(this)
         body.orientation = LinearLayout.HORIZONTAL
@@ -1088,6 +1091,23 @@ class DiagActivity : Activity() {
             col.addView(mb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         body.addView(left, LinearLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.MATCH_PARENT))
+        left.visibility = View.GONE
+        val groups: List<List<Button>> = listOf(
+            listOf(bSum, bSpd, bGps, bCt, bCam, bSens, bRaw, bRep),
+            listOf(bSave, bCopy, bShare, bCfg, bHis, bClear),
+            listOf(bFil, bLive, bRnd, bTrip, bDark, bSh, bApps),
+            emptyList())
+        fun pickTab(i: Int) {
+            panel.removeAllViews()
+            for (g in groups[i]) { (g.parent as? ViewGroup)?.removeView(g); panel.addView(g) }
+            left.visibility = if (i == 3) View.VISIBLE else View.GONE
+            for ((k, tb) in tabBtns.withIndex()) {
+                tb.background = pill(if (k == i) Color.parseColor("#2F6FC0") else Color.parseColor("#E3E9F3"))
+                tb.setTextColor(if (k == i) Color.WHITE else Color.parseColor("#1D2733"))
+            }
+        }
+        for ((k, tb) in tabBtns.withIndex()) tb.setOnClickListener { pickTab(k) }
+        pickTab(0)
 
         scroll = ScrollView(this)
         scroll.background = pill(Color.WHITE, 16)
