@@ -33,7 +33,7 @@ object Route {
             c.readTimeout = 12000
             c.setRequestProperty("User-Agent", "PainelHilux/1.0 (carro Hilux)")
             if (c.responseCode != 200) { err.append(host + " HTTP " + c.responseCode + "; "); null } else c.inputStream.bufferedReader().readText()
-        } catch (e: Exception) { err.append(host + " " + e.javaClass.simpleName + "; "); null }
+        } catch (e: Exception) { err.append(host + " " + e.javaClass.simpleName + ": " + (e.message ?: "").take(50) + "; "); null }
     }
 
     private fun nominatim(q: String, nearLat: Double, nearLon: Double, local: Boolean): DoubleArray? {

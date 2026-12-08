@@ -189,6 +189,7 @@ class MainActivity : Activity() {
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         window.statusBarColor = Color.TRANSPARENT
 
+        Tls.install(applicationContext)
         val dm = resources.displayMetrics
         s = minOf(dm.widthPixels / 1280f, dm.heightPixels / 720f)
         apps = AppUtils.listApps(this)
@@ -218,6 +219,7 @@ class MainActivity : Activity() {
         nightOverlay.setBackgroundColor(Color.BLACK)
         nightOverlay.alpha = 0f
         nightOverlay.isClickable = false
+        nightOverlay.elevation = d(40).toFloat()
         shell.addView(nightOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(shell)
         ui.postDelayed({ showWelcomeIfNeeded() }, 1800)
@@ -878,11 +880,13 @@ class MainActivity : Activity() {
         heroCard.elevation = d(6).toFloat()
         root.addView(heroCard, pv(769, 52, 435, 310))
         truck = TruckView(this)
+        truck.elevation = d(8).toFloat()
         root.addView(truck, pv(773, 76, 428, 230))
         reverseTag = text("RÉ ENGATADA", 22, Color.WHITE, true)
         reverseTag.background = bg(Color.parseColor("#D93A3A"), 18)
         reverseTag.setPadding(d(22), d(8), d(22), d(8))
         reverseTag.visibility = View.GONE
+        reverseTag.elevation = d(9).toFloat()
         root.addView(reverseTag, lp(WRAP, WRAP, d(fx(986)) - d(95), d(fy(66))))
         truck.onLightsChanged = { on -> mapCar?.lightsOn = on }
         // Farol e Ré no pé do cartão
@@ -924,6 +928,7 @@ class MainActivity : Activity() {
         cpPanel.gravity = Gravity.CENTER
         cpPanel.background = bg(Color.parseColor("#1C2433"), 30)
         cpPanel.visibility = View.GONE
+        cpPanel.elevation = d(9).toFloat()
         cpPanel.addView(text("Apple CarPlay", 38, Color.WHITE, true))
         cpPanel.addView(text("Conexão pelo ZLink", 22, Color.parseColor("#9FB0C8")))
         val cpBtn = text("Abrir CarPlay", 28, Color.WHITE)
@@ -990,6 +995,7 @@ class MainActivity : Activity() {
         limitTv.gravity = Gravity.CENTER
         limitTv.background = GradientDrawable().also { g -> g.shape = GradientDrawable.OVAL; g.setColor(Color.WHITE); g.setStroke(d(5), Color.parseColor("#D93A3A")) }
         limitTv.visibility = View.GONE
+        limitTv.elevation = d(8).toFloat()
         root.addView(limitTv, pv(681, 529, 58, 58))
     }
 
@@ -1025,6 +1031,7 @@ class MainActivity : Activity() {
         val ep = LinearLayout.LayoutParams(MATCH, WRAP)
         ep.topMargin = d(8)
         volPanel.addView(eq, ep)
+        volPanel.elevation = d(14).toFloat()
         root.addView(volPanel, lp(d(240), d(190), d(1012), d(56)))
     }
 
@@ -1409,6 +1416,7 @@ class MainActivity : Activity() {
         drawer = FrameLayout(this)
         drawer.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#E6ECF8"), Color.parseColor("#EAF2EE")))
         drawer.visibility = View.GONE
+        drawer.elevation = d(20).toFloat()
 
         // cartão da esquerda: busca, abas e a grade de apps
         val left = FrameLayout(this)
@@ -2104,6 +2112,7 @@ class MainActivity : Activity() {
         setScreen = FrameLayout(this)
         setScreen.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#E6ECF8"), Color.parseColor("#EAF2EE")))
         setScreen.visibility = View.GONE
+        setScreen.elevation = d(22).toFloat()
         // cartão 1: categorias
         railBox = LinearLayout(this)
         railBox.orientation = LinearLayout.VERTICAL
@@ -2354,6 +2363,7 @@ class MainActivity : Activity() {
     private fun buildRadioScreen() {
         radioScreen = RadioScreen(this, { d(it) }) { closeRadio() }
         radioScreen.visibility = View.GONE
+        radioScreen.elevation = d(24).toFloat()
         root.addView(radioScreen, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
