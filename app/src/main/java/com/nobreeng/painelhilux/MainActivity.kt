@@ -2214,6 +2214,19 @@ class MainActivity : Activity() {
                 SPage("Atualização") { listOf(
                     sec("Atualização do Painel"),
                     tog("Atualizar sozinho", "autoupd", true),
+                    nav("Shizuku", if (try { packageManager.getPackageInfo("moe.shizuku.privileged.api", 0); true } catch (e: Exception) { false }) "instalado: toque para abrir" else "não instalado: toque para baixar e instalar") {
+                        val pk = "moe.shizuku.privileged.api"
+                        val li = packageManager.getLaunchIntentForPackage(pk)
+                        if (li != null) { li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(li) }
+                        else {
+                            toast("Baixando o Shizuku…")
+                            Thread {
+                                val f = Updater.shizukuApk(this)
+                                val msg = if (f == null) "Não consegui baixar o Shizuku" else Updater.install(this, f)
+                                ui.post { toast(msg) }
+                            }.start()
+                        }
+                    },
                     nav("Estado da atualização", prefs.getString("updstat", "ainda não verificou") ?: "") { ui.removeCallbacks(updRun); ui.post(updRun); toast("Verificando agora…") },
                     nav("Versão instalada", ver),
                     nav("Atualizar versão", "GitHub") { closeSettingsScreen(); checkUpdate() }) },

@@ -67,6 +67,32 @@ object Updater {
         } catch (e: Exception) { null }
     }
 
+    /** Bloqueante. Baixa o Shizuku (RikkaApps) da última Release oficial e devolve o arquivo. */
+    fun shizukuApk(ctx: Context): File? {
+        return try {
+            val c = URL("https://api.github.com/repos/RikkaApps/Shizuku/releases/latest").openConnection() as HttpURLConnection
+            c.setRequestProperty("Accept", "application/vnd.github+json")
+            c.setRequestProperty("User-Agent", "PainelHilux")
+            c.connectTimeout = 10000; c.readTimeout = 15000
+            if (c.responseCode != 200) return null
+            val assets = JSONObject(c.inputStream.bufferedReader().readText()).getJSONArray("assets")
+            var url = ""
+            for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i)
+                if (a.getString("name").endsWith(".apk")) url = a.getString("browser_download_url")
+            }
+            if (!url.startsWith("https://github.com/RikkaApps/Shizuku/releases/download/")) return null
+            val f = File(ctx.getExternalFilesDir(null) ?: ctx.cacheDir, "shizuku.apk")
+            if (f.exists()) f.delete()
+            val d = URL(url).openConnection() as HttpURLConnection
+            d.setRequestProperty("User-Agent", "PainelHilux")
+            d.connectTimeout = 15000; d.readTimeout = 30000
+            if (d.responseCode != 200) return null
+            d.inputStream.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+            if (f.length() < 100_000) null else f
+        } catch (e: Exception) { null }
+    }
+
     /** Bloqueante. Com o Shizuku instala direto; sem ele, usa o instalador do Android (pede confirmação). */
     fun install(ctx: Context, f: File): String {
         if (ShellAccess.granted()) {
