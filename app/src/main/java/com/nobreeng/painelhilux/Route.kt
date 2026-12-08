@@ -38,8 +38,8 @@ object Route {
     private fun once(url: String, sf: javax.net.ssl.SSLSocketFactory?): String {
         val c = URL(url).openConnection() as HttpURLConnection
         if (sf != null && c is javax.net.ssl.HttpsURLConnection) c.sslSocketFactory = sf
-        c.connectTimeout = 8000
-        c.readTimeout = 12000
+        c.connectTimeout = 5000
+        c.readTimeout = 9000
         c.setRequestProperty("User-Agent", "PainelHilux/1.0 (carro Hilux)")
         if (c.responseCode != 200) throw java.io.IOException("HTTP " + c.responseCode)
         return c.inputStream.bufferedReader().readText()

@@ -105,6 +105,14 @@ class MainActivity : Activity() {
     private lateinit var volPanel: LinearLayout
     private lateinit var volText: TextView
     private var mapExpanded = false
+    @Volatile private var freeUntil = 0L
+    private var recenterBtn: TextView? = null
+    private fun recenter() {
+        freeUntil = 0L
+        recenterBtn?.visibility = View.GONE
+        val l = lastLoc ?: return
+        osm?.controller?.setCenter(org.osmdroid.util.GeoPoint(l.latitude, l.longitude))
+    }
     private var lastLoc: Location? = null
     private var alertStep = 0
     private val ui = Handler(Looper.getMainLooper())
@@ -154,7 +162,7 @@ class MainActivity : Activity() {
                 val kmh = l.speed * 3.6f
                 val z = if (kmh < 25) 18.0 else if (kmh < 55) 17.0 else if (kmh < 90) 16.0 else 15.0
                 if (!osmFixed || (z != mapZoom && Math.abs(kmh - zoomKmh) > 6)) { it.controller.setZoom(z); mapZoom = z; zoomKmh = kmh; osmFixed = true }
-                it.controller.setCenter(org.osmdroid.util.GeoPoint(l.latitude, l.longitude))
+                if (SystemClock.elapsedRealtime() >= freeUntil) it.controller.setCenter(org.osmdroid.util.GeoPoint(l.latitude, l.longitude))
             }
         }
         override fun onProviderEnabled(provider: String) {}
@@ -171,6 +179,7 @@ class MainActivity : Activity() {
             updateDate()
             checkReroute()
             syncDoor()
+            if (freeUntil != 0L && SystemClock.elapsedRealtime() >= freeUntil) recenter()
             ui.postDelayed(this, 1500)
         }
     }
@@ -1269,6 +1278,41 @@ class MainActivity : Activity() {
         etaBar = eta
         card.addView(eta, lp(WRAP, WRAP, d(100), d(540)))
 
+        // arrastar o mapa com o dedo: fica livre por 15 s e volta sozinho para o carro
+        val rc = text("◎ Centralizar", 16, Color.WHITE)
+        rc.background = bg(ACCENT, 22)
+        rc.elevation = d(4).toFloat()
+        rc.setPadding(d(16), d(8), d(16), d(8))
+        rc.visibility = View.GONE
+        rc.setOnClickListener { recenter() }
+        recenterBtn = rc
+        val rcp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
+        rcp.topMargin = d(14); rcp.rightMargin = d(14)
+        card.addView(rc, rcp)
+        var tx = 0f; var ty = 0f; var drag = false
+        val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        card.setOnTouchListener { _, ev ->
+            val mv = osm
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { tx = ev.x; ty = ev.y; drag = false; false }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (mv == null) false else {
+                        if (!drag && Math.hypot((ev.x - tx).toDouble(), (ev.y - ty).toDouble()) > slop) { drag = true; card.parent?.requestDisallowInterceptTouchEvent(true) }
+                        if (drag) {
+                            val pr = mv.projection
+                            val gp = pr.fromPixels(mv.width / 2 - (ev.x - tx).toInt(), mv.height / 2 - (ev.y - ty).toInt())
+                            mv.controller.setCenter(gp)
+                            tx = ev.x; ty = ev.y
+                            freeUntil = SystemClock.elapsedRealtime() + 15000
+                            rc.visibility = View.VISIBLE
+                            true
+                        } else false
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP -> { if (drag) { drag = false; true } else false }
+                else -> false
+            }
+        }
         card.setOnClickListener { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
         clipRound(card, 30)
         card.elevation = d(6).toFloat()
@@ -1334,9 +1378,9 @@ class MainActivity : Activity() {
     private fun checkReroute() {
         val ov = routeOv ?: return
         if (routeDest.isEmpty()) return
-        if (ov.offM > 70.0) offCount++ else offCount = 0
+        if (ov.offM > 45.0) offCount++ else offCount = 0
         val now = SystemClock.elapsedRealtime()
-        if (offCount >= 3 && now - lastReroute > 20000) {
+        if (offCount >= 2 && now - lastReroute > 8000) {
             lastReroute = now
             offCount = 0
             etaText.text = routeName + " · recalculando…"
@@ -1344,13 +1388,19 @@ class MainActivity : Activity() {
         }
     }
 
+    private var geoFor = ""
+    private var geoTo: DoubleArray? = null
+
     private fun fetchRoute(first: Boolean) {
         val l = lastLoc
         val dest = routeDest
         if (l == null) { etaText.text = "Sem sinal de GPS"; return }
         val key = prefs.getString("tomtom_key", "") ?: ""
         Thread {
-            val to = Route.geocode(this, dest, l.latitude, l.longitude)
+            // o endereço já achado fica guardado: recalcular não precisa buscar de novo
+            val cached = if (geoFor == dest) geoTo else null
+            val to = cached ?: Route.geocode(this, dest, l.latitude, l.longitude)
+            if (to != null) { geoFor = dest; geoTo = to }
             val r = if (to == null) null else Route.route(doubleArrayOf(l.latitude, l.longitude), to, key)
             ui.post {
                 if (dest != routeDest) return@post
