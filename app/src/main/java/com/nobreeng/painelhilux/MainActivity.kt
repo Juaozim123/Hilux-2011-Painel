@@ -1216,7 +1216,9 @@ class MainActivity : Activity() {
         val g = text("Abrir no Google", 16, Color.WHITE)
         g.background = bg(ACCENT, 22)
         g.setPadding(d(16), d(8), d(16), d(8))
-        g.setOnClickListener { AppUtils.launch(this, AppUtils.find(apps, "Maps", "Mapas")) }
+        gBtn = g
+        g.setOnClickListener { AppUtils.launch(this, navEntry() ?: AppUtils.find(apps, "Maps", "Mapas")) }
+        navLabel()
         val gp = LinearLayout.LayoutParams(WRAP, WRAP)
         gp.leftMargin = d(8)
         val rt = text("🧭 Rota", 16, TEXT)
@@ -1325,6 +1327,7 @@ class MainActivity : Activity() {
             }
         }
         card.setOnClickListener { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
+        card.setOnLongClickListener { pickNavApp(); true }
         clipRound(card, 30)
         card.elevation = d(6).toFloat()
         mapCard = card
@@ -1399,6 +1402,27 @@ class MainActivity : Activity() {
         }
     }
 
+    // app de navegação escolhido (segure o dedo no mapa): Google Maps, Waze, etc.
+    private var gBtn: TextView? = null
+    private val navKnown = listOf("com.google.android.apps.maps", "com.waze", "com.sygic.aura", "com.here.app.maps", "net.osmand", "net.osmand.plus", "ru.yandex.yandexnavi", "ru.yandex.yandexmaps", "com.tomtom.gplay.navapp", "com.mapfactor.navigator", "com.navmii.android.regular.navmii", "com.mapswithme.maps.pro", "app.organicmaps", "com.autonavi.minimap", "com.baidu.BaiduMap")
+    private fun navEntry(): AppEntry? {
+        val p = prefs.getString("navapp", "") ?: ""
+        return if (p.isEmpty()) null else apps.firstOrNull { it.pkg == p }
+    }
+    private fun navLabel() { gBtn?.text = "Abrir no " + (navEntry()?.label ?: "Google").take(14) }
+    private fun pickNavApp() {
+        val c = apps.filter { it.pkg in navKnown || it.label.contains("Waze", true) || it.label.contains("Maps", true) || it.label.contains("Mapa", true) || it.label.contains("Navega", true) || it.label.contains("GPS", true) }.distinctBy { it.pkg }
+        val names = ArrayList<String>(); names.add("Google Maps (padrão)")
+        c.filter { it.pkg != "com.google.android.apps.maps" }.forEach { names.add(it.label) }
+        val list = ArrayList<AppEntry?>(); list.add(null)
+        c.filter { it.pkg != "com.google.android.apps.maps" }.forEach { list.add(it) }
+        AlertDialog.Builder(this).setTitle("Abrir o mapa com…")
+            .setItems(names.toTypedArray()) { _, i ->
+                prefs.edit().putString("navapp", list[i]?.pkg ?: "").apply()
+                navLabel(); toast(if (list[i] == null) "Google Maps" else list[i]!!.label)
+            }.setNegativeButton("Fechar", null).show()
+    }
+
     private var geoFor = ""
     private var geoTo: DoubleArray? = null
 
@@ -1441,6 +1465,14 @@ class MainActivity : Activity() {
 
     // abre a rota no Google Maps (mostra o trânsito em tempo real)
     private fun go(dest: String) {
+        val ne = navEntry()
+        if (ne != null) {
+            val u = if (ne.pkg == "com.waze") "waze://?q=" + Uri.encode(dest) + "&navigate=yes" else "geo:0,0?q=" + Uri.encode(dest)
+            try {
+                val w = Intent(Intent.ACTION_VIEW, Uri.parse(u)); w.setPackage(ne.pkg); w.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(w); return
+            } catch (e: Exception) { AppUtils.launch(this, ne); return }
+        }
         val uri = Uri.parse("google.navigation:q=" + Uri.encode(dest) + "&mode=d")
         val i = Intent(Intent.ACTION_VIEW, uri)
         i.setPackage("com.google.android.apps.maps")
