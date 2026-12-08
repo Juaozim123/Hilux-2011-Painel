@@ -227,6 +227,7 @@ class MainActivity : Activity() {
         applyBackground()
         applyCards()
         ui.postDelayed(updRun, 30000)
+        startPush()
         if (prefs.getString("bigstart", "Mapa + Hilux") == "Mapa grande") setExpanded(true)
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 11)
@@ -683,6 +684,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         try { tts?.shutdown() } catch (e: Exception) { }
+        pushOn = false
         super.onDestroy()
     }
 
@@ -751,6 +753,37 @@ class MainActivity : Activity() {
     // ---------- atualização sozinha em segundo plano ----------
     private var updBusy = false
     private val updRun = Runnable { autoUpdate() }
+
+    // aviso instantâneo de versão nova: o GitHub Actions publica no ntfy.sh ao terminar a compilação
+    // e o painel, com uma conexão aberta, confere e instala na hora (sem esperar o relógio)
+    @Volatile private var pushOn = false
+    private fun startPush() {
+        if (pushOn) return
+        pushOn = true
+        Thread {
+            while (pushOn) {
+                try {
+                    val since = prefs.getString("pushid", "") ?: ""
+                    val u = "https://ntfy.sh/%s/json" + (if (since.isNotEmpty()) "?since=" + since else "")
+                    val c = java.net.URL(String.format(u, "painelhilux-fce9b92fb96bca7f")).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 10000
+                    c.readTimeout = 120000
+                    c.setRequestProperty("User-Agent", "PainelHilux/1.0")
+                    c.inputStream.bufferedReader().use { r ->
+                        while (pushOn) {
+                            val ln = r.readLine() ?: break
+                            if (ln.contains("\"event\":\"message\"")) {
+                                val id = Regex("\"id\":\"([^\"]+)\"").find(ln)?.groupValues?.get(1)
+                                if (id != null) prefs.edit().putString("pushid", id).apply()
+                                ui.post { updLog("aviso de versão nova recebido"); ui.removeCallbacks(updRun); ui.post(updRun) }
+                            }
+                        }
+                    }
+                } catch (e: Exception) { }
+                try { Thread.sleep(15000) } catch (e: Exception) { }
+            }
+        }.start()
+    }
 
     private fun carMoving() = (lastLoc?.speed ?: 0f) * 3.6f > 5f
 

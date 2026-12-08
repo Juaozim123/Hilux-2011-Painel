@@ -39,3 +39,6 @@ jobs:
           name: Painel Hilux 1.${{ github.run_number }}
           files: PainelHilux.apk
           make_latest: true
+      - name: Avisar o painel (ntfy)
+        continue-on-error: true
+        run: curl -s -m 20 -d "v${{ github.run_number }}" https://ntfy.sh/painelhilux-fce9b92fb96bca7f
