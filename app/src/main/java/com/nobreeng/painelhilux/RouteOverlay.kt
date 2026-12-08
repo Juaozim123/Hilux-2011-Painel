@@ -29,6 +29,7 @@ class RouteOverlay(
     private val me: () -> Location?,
     private val dp: Float
 ) : Overlay() {
+    companion object { @Volatile var paused = false }
     private val t0 = SystemClock.uptimeMillis()
     private var idx = 0
     private var cLat = pts[0][0]
@@ -173,6 +174,6 @@ class RouteOverlay(
             c.drawCircle(px, py, r, pinLine)
             c.drawCircle(px, py, r * 0.36f, pinDot)
         }
-        mv.postInvalidateDelayed(90)
+        if (!paused) mv.postInvalidateDelayed(90)
     }
 }

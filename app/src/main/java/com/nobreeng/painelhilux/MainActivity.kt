@@ -990,8 +990,13 @@ class MainActivity : Activity() {
     private fun openDrawer() {
         if (drawerOpen) return
         drawerOpen = true
-        apps = AppUtils.listApps(this)
-        adapter.update(apps)
+        RouteOverlay.paused = true
+        // abre na hora com a lista que já está em memória; a conferência de apps novos roda por trás
+        if (apps.isEmpty()) { apps = AppUtils.listApps(this); adapter.update(apps) }
+        else Thread {
+            val n = AppUtils.listApps(this)
+            ui.post { if (n.size != apps.size || n.map { it.pkg } != apps.map { it.pkg }) { apps = n; adapter.update(apps) } }
+        }.start()
         drawer.translationX = root.width.toFloat()
         drawer.visibility = View.VISIBLE
         drawer.animate().translationX(0f).setDuration(220).start()
@@ -1000,6 +1005,7 @@ class MainActivity : Activity() {
     private fun closeDrawer() {
         if (!drawerOpen) return
         drawerOpen = false
+        RouteOverlay.paused = setOpen; if (!setOpen) osm?.postInvalidate()
         drawer.animate().translationX(root.width.toFloat()).setDuration(220)
             .withEndAction { drawer.visibility = View.GONE }.start()
     }
@@ -2697,6 +2703,7 @@ class MainActivity : Activity() {
     private fun openSettingsScreen() {
         if (setOpen) return
         setOpen = true
+        RouteOverlay.paused = true
         renderSettings()
         setScreen.visibility = View.VISIBLE
     }
@@ -2704,6 +2711,7 @@ class MainActivity : Activity() {
     private fun closeSettingsScreen() {
         if (!setOpen) return
         setOpen = false
+        RouteOverlay.paused = drawerOpen; if (!drawerOpen) osm?.postInvalidate()
         setScreen.visibility = View.GONE
     }
 }

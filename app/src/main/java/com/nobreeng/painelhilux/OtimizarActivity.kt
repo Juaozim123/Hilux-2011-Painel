@@ -73,7 +73,8 @@ class OtimizarActivity : Activity() {
         row.addView(btn("Desativar marcados", true) { confirmDisable() })
         row.addView(btn("Desfazer tudo") { undoAll() })
         row.addView(btn("Limpar cache e memória") { cleanNow() })
-        row.addView(btn("Otimização profunda", true) { deep() })
+        row.addView(btn("Modo essencial", true) { essential() })
+        row.addView(btn("Otimização profunda") { deep() })
         row.addView(btn("Memória automática: " + (if (prefs.getBoolean("memguard", false)) "sim" else "não")) { }.also { bb ->
             bb.setOnClickListener {
                 val n = !prefs.getBoolean("memguard", false)
@@ -240,11 +241,20 @@ class OtimizarActivity : Activity() {
         val set = prefs.getStringSet("off", emptySet())!!.toSet()
         val dis = all.filter { !it.enabled }.map { it.pkg }.toSet()
         val todo = (set + dis).toList()
-        if (todo.isEmpty()) { Toast.makeText(this, "Nada para reativar", Toast.LENGTH_SHORT).show(); return }
+        if (todo.isEmpty() && !prefs.getBoolean("essential", false) && prefs.getStringSet("u_bg", emptySet())!!.isEmpty()) { Toast.makeText(this, "Nada para reativar", Toast.LENGTH_SHORT).show(); return }
         AlertDialog.Builder(this).setTitle("Reativar " + todo.size + " apps?").setPositiveButton("Reativar") { _, _ ->
             Thread {
                 for (p in todo) ShellAccess.run("pm enable " + p)
-                prefs.edit().remove("off").apply()
+                for (p in prefs.getStringSet("u_bg", emptySet())!!) { ShellAccess.run("cmd appops set $p RUN_IN_BACKGROUND allow"); ShellAccess.run("cmd appops set $p RUN_ANY_IN_BACKGROUND allow") }
+                if (prefs.getBoolean("essential", false)) {
+                    val op = prefs.getString("u_proc", "") ?: ""
+                    if (op.isEmpty() || op == "null") { ShellAccess.run("device_config delete activity_manager max_cached_processes"); ShellAccess.run("settings delete global activity_manager_constants") }
+                    else ShellAccess.run("device_config put activity_manager max_cached_processes " + op)
+                    ShellAccess.run("settings put global wifi_scan_always_enabled 1"); ShellAccess.run("settings put global ble_scan_always_enabled 1")
+                    for (k in listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")) ShellAccess.run("settings put global $k 1.0")
+                    getSharedPreferences("painel", MODE_PRIVATE).edit().putBoolean("memguard", false).apply()
+                }
+                prefs.edit().remove("off").remove("u_bg").remove("essential").putBoolean("fastanim", false).apply()
                 ui.post { Toast.makeText(this, "Reativados", Toast.LENGTH_SHORT).show(); load() }
             }.start()
         }.setNegativeButton("Cancelar", null).show()
@@ -258,6 +268,47 @@ class OtimizarActivity : Activity() {
             ShellAccess.run("am kill-all")
             ui.post { Toast.makeText(this, "Cache e apps em segundo plano limpos", Toast.LENGTH_LONG).show(); load() }
         }.start()
+    }
+
+    private val keep = listOf("maps", "waze", "deezer", "radio", "fm", "bluetooth", "canbus", "can", "mcu", "car", "vehicle", "carro", "camera", "360", "avm", "dsp", "equal", "inputmethod", "keyboard", "dialer", "phone", "settings", "launcher", "shizuku", "painel", "hilux")
+    private fun isKeep(i: Item): Boolean { val s = (i.pkg + " " + i.label).lowercase(); return i.tier == 0 || keep.any { s.contains(it) } }
+
+    /** Modo essencial: só GPS, Deezer, rádio, avisos do carro e o menu ficam à vontade. O resto não roda escondido. */
+    private fun essential() {
+        if (!need()) return
+        val off = all.filter { it.tier == 1 && it.enabled && !isKeep(it) }
+        val bg = all.filter { it.tier == 3 && it.enabled && !isKeep(it) }
+        val unk = all.count { it.tier == 2 && it.enabled && !isKeep(it) }
+        val msg = "Ficam livres: GPS (Maps/Waze), Deezer, rádio, avisos do carro, Bluetooth, câmeras, Ajustes e o menu do painel.\n\n" +
+            "• " + off.size + " apps de fábrica serão desativados (somem do menu).\n" +
+            "• " + bg.size + " apps seus continuam instalados e abrem normalmente, mas não rodam escondidos.\n" +
+            "• Limite de 4 processos em segundo plano, animações mais rápidas e buscas de rede escondidas desligadas.\n" +
+            (if (unk > 0) "\n$unk apps de sistema desconhecidos não foram mexidos (reveja na lista, filtro Todos)." else "") +
+            "\n\nTudo volta com Desfazer tudo."
+        AlertDialog.Builder(this).setTitle("Modo essencial").setMessage(msg)
+            .setPositiveButton("Aplicar") { _, _ ->
+                info.text = "Aplicando…"
+                Thread {
+                    val oldProc = ShellAccess.run("device_config get activity_manager max_cached_processes").trim()
+                    for (i in off) { ShellAccess.run("am force-stop " + i.pkg); ShellAccess.run("pm disable-user --user 0 " + i.pkg) }
+                    val offSet = prefs.getStringSet("off", emptySet())!!.toMutableSet(); offSet.addAll(off.map { it.pkg }); prefs.edit().putStringSet("off", offSet).apply()
+                    for (i in bg) {
+                        ShellAccess.run("cmd appops set " + i.pkg + " RUN_IN_BACKGROUND ignore"); ShellAccess.run("cmd appops set " + i.pkg + " RUN_ANY_IN_BACKGROUND ignore")
+                        ShellAccess.run("am force-stop " + i.pkg)
+                    }
+                    val bgSet = prefs.getStringSet("u_bg", emptySet())!!.toMutableSet(); bgSet.addAll(bg.map { it.pkg })
+                    val e = prefs.edit(); e.putStringSet("u_bg", bgSet); e.putString("u_proc", oldProc); e.apply()
+                    ShellAccess.run("device_config put activity_manager max_cached_processes 4")
+                    ShellAccess.run("settings put global activity_manager_constants max_cached_processes=4")
+                    ShellAccess.run("settings put global wifi_scan_always_enabled 0"); ShellAccess.run("settings put global ble_scan_always_enabled 0")
+                    for (k in listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")) ShellAccess.run("settings put global $k 0.5")
+                    prefs.edit().putBoolean("fastanim", true).putBoolean("essential", true).apply()
+                    getSharedPreferences("painel", MODE_PRIVATE).edit().putBoolean("memguard", true).apply()
+                    ShellAccess.run("pm trim-caches 999G"); ShellAccess.run("am kill-all")
+                    Thread.sleep(2500)
+                    ui.post { Toast.makeText(this, "Modo essencial ligado. " + ram(), Toast.LENGTH_LONG).show(); load() }
+                }.start()
+            }.setNegativeButton("Cancelar", null).show()
     }
 
     private class Tw(val name: String, val note: String, var on: Boolean, val apply: () -> Unit, val undo: () -> Unit)
