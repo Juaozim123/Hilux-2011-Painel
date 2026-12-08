@@ -374,11 +374,11 @@ class MainActivity : Activity() {
         val night = when (mode) {
             "Dia" -> false
             "Noite" -> true
-            "Farol" -> headlamp() ?: run {
-                // se o aparelho não informa o farol, usa o modo noturno do Android
-                val ui = (getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager).nightMode
-                val cfg = applicationContext.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-                ui == android.app.UiModeManager.MODE_NIGHT_YES || cfg == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            "Farol" -> {
+                // só escurece com o farol aceso E depois das 18h (de dia a tela fica clara)
+                val h = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Fortaleza"))
+                    .get(java.util.Calendar.HOUR_OF_DAY)
+                (h < 5 || h >= 18) && (headlamp() ?: true)
             }
             else -> {
                 val h = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Fortaleza"))
@@ -2350,7 +2350,7 @@ class MainActivity : Activity() {
             "Abrir PIP 3" to "Abre agora o app PIP 3 em janela flutuante.",
             "Ativar PIP duplo" to "Permite abrir duas janelas flutuantes ao mesmo tempo.",
             "Escurecer à noite" to "Quanto a tela escurece com o farol aceso. Leve é o padrão; Nenhum deixa a tela como de dia.",
-            "Modo" to "Define o escurecimento da tela: Automático (noite das 18h às 5h), Farol (escurece quando o farol acende), Dia ou Noite fixo.",
+            "Modo" to "Define o escurecimento da tela: Automático (noite das 18h às 5h), Farol (escurece só com o farol aceso e depois das 18h), Dia ou Noite fixo.",
             "Fundo atual" to "Escolhe a cor de fundo da tela inicial.",
             "Foto de fundo" to "Usa uma foto sua como fundo da tela inicial.",
             "Remover foto de fundo" to "Tira a foto de fundo e volta para a cor escolhida.",
