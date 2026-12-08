@@ -922,6 +922,7 @@ class DiagActivity : Activity() {
     }
 
     private fun showStep() {
+        wizBar.max = maxOf(1, cur.size)
         if (wi >= cur.size) {
             wizCount.text = "Terminou"
             wizBar.progress = cur.size
