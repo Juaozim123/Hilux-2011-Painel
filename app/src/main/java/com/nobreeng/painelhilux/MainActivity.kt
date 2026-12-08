@@ -170,6 +170,7 @@ class MainActivity : Activity() {
             syncReverse()
             updateDate()
             checkReroute()
+            syncDoor()
             ui.postDelayed(this, 1500)
         }
     }
@@ -348,15 +349,26 @@ class MainActivity : Activity() {
     }
 
     private fun syncReverse() {
-        val on = sysProp("sys.xy.backcar.status") == "1"
+        val on = PainelCfg.state(this, "Marcha ré") ?: (sysProp("sys.xy.backcar.status") == "1")
         reverseTag.visibility = if (on) View.VISIBLE else View.GONE
         chipRev.setTextColor(if (on) Color.WHITE else SUB)
         chipRev.background = bg(if (on) Color.parseColor("#D93A3A") else Color.parseColor("#EEF2F8"), 14)
     }
 
     private fun headlamp(): Boolean? {
+        PainelCfg.state(this, "Farol baixo")?.let { return it }
         val v = try { Settings.System.getString(contentResolver, "Headlamp") } catch (e: Exception) { null } ?: return null
         return v == "1" || v.equals("true", true)
+    }
+
+    private var lastDoor: Boolean? = null
+    private fun syncDoor() {
+        val d = PainelCfg.state(this, "Porta do motorista") ?: return
+        if (d != lastDoor) {
+            lastDoor = d
+            truck.setAlert(3, d)
+            if (d) speak("Atenção. Porta aberta.")
+        }
     }
 
     private fun syncHeadlamp() {

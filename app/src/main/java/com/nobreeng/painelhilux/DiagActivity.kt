@@ -144,6 +144,9 @@ class DiagActivity : Activity() {
     private val adviceSet = LinkedHashSet<String>()
     private var liveTv: TextView? = null
     private val winKeys = ArrayList<String>()
+    private val winVals = HashMap<String, String>()
+    private val valMap: org.json.JSONObject by lazy { try { org.json.JSONObject(dprefs.getString("vals", "{}") ?: "{}") } catch (e: Exception) { org.json.JSONObject() } }
+    private var recording = false
     private var round = "ACC"
     private val resMap = LinkedHashMap<String, LinkedHashMap<String, Boolean>>()
     private var spdTest = false
@@ -192,6 +195,7 @@ class DiagActivity : Activity() {
 
     private fun add(s: String) {
         lines.addLast(fmt.format(Date()) + "  " + s)
+        if (recording) try { File(getExternalFilesDir(null), "gravacao-sinais.txt").appendText(lines.last() + "\n") } catch (e: Exception) { }
         while (lines.size > 600) lines.removeFirst()
         if (spdTest && s.startsWith("MUDOU") && s.lowercase(Locale.US).let { it.contains("speed") || it.contains("vel") }) spdSig++
         if (sigPrefixes.any { s.startsWith(it) }) {
@@ -201,6 +205,10 @@ class DiagActivity : Activity() {
                 winSig++
                 if (winSamples.size < 3) winSamples.add(s.take(70))
                 if (sg != null && winKeys.size < 4 && !winKeys.contains(sg)) winKeys.add(sg)
+                if (s.startsWith("MUDOU  ")) {
+                    val body = s.removePrefix("MUDOU  ")
+                    winVals["MUDOU " + body.substringBefore(":  ").trim()] = body.substringAfterLast("->").trim()
+                }
                 wizResult?.text = "Sinal detectado agora: " + s.take(80)
             }
             if (liveMode && sg != null) {
@@ -218,17 +226,25 @@ class DiagActivity : Activity() {
         winSig = 0
         winSamples.clear()
         winKeys.clear()
+        winVals.clear()
         wizResult?.text = "Escutando o carro por 4 segundos…"
         handler.postDelayed({
             if (id != winId) return@postDelayed
             val ok = winSig > 0
             if (ok) okCount++ else noCount++
-            if (ok) learn(mark)
+            if (ok) {
+                learn(mark)
+                val mv = valMap.optJSONObject(mark) ?: org.json.JSONObject().also { valMap.put(mark, it) }
+                for (k in winKeys) winVals[k]?.let { mv.put(k, it) }
+                dprefs.edit().putString("vals", valMap.toString()).apply()
+                buildCfg()
+            }
             resMap.getOrPut(mark) { LinkedHashMap() }[round] = ok
             val line = "[" + round + "] " + (if (ok) "✔ " else "✖ ") + mark + (if (ok) "  (" + winSig + " sinais: " + winSamples.joinToString(" | ") + ")" else "  (nenhum sinal; a multimídia pode não receber isso)")
             results.add(line)
             add("RESULTADO  " + line)
             if (!ok) adviceSet.add(advice(mark))
+            refreshSummary()
             wizResult?.text = if (ok) "✔ Detectado: " + winSamples.firstOrNull() else "✖ Nenhum sinal desta ação. " + advice(mark)
             winId = 0
         }, 4000)
@@ -678,6 +694,169 @@ class DiagActivity : Activity() {
         } catch (e: Exception) { add("Câmera erro: " + e.message) }
     }
 
+    // ---------- resumo colorido, ligação com o painel, OBD-II ----------
+    private var sumBox: LinearLayout? = null
+    private val GREEN = Color.parseColor("#1F9D55")
+    private val ORANGE = Color.parseColor("#E08A1E")
+    private val RED = Color.parseColor("#D93A3A")
+    private val GRAY = Color.parseColor("#8A97AA")
+
+    private fun testable() = steps.filter { it.phases.isNotEmpty() && it.phases[0].second.isNotEmpty() }
+
+    private fun needsHardware(t: String): Boolean {
+        val x = t.lowercase(Locale.US)
+        return listOf("farol", "pisca", "luz", "freio", "ré", "porta", "cinto", "marcha").any { x.contains(it) }
+    }
+
+    /** texto, cor e linha das rodadas (ACC x MOTOR) de cada função */
+    private fun verdict(st: Step): Triple<String, Int, String> {
+        val ms = st.phases.mapNotNull { resMap[it.second] }
+        if (ms.isEmpty()) return Triple("não testado", GRAY, "")
+        val any = ms.any { m -> m.values.any { it } }
+        fun r(rd: String): String { val l = ms.mapNotNull { it[rd] }; return if (l.isEmpty()) "–" else if (l.any { it }) "✔" else "✖" }
+        val a = r("ACC"); val b = r("MOTOR")
+        val rounds = "ACC " + a + "  ·  MOTOR " + b + (if (a != "–" && b != "–" && a != b) "  (muda com o motor)" else "")
+        return when {
+            any && PainelCfg.has(this, st.title) -> Triple("Chega ao painel", GREEN, rounds)
+            any -> Triple("Chega (tecla ou evento)", GREEN, rounds)
+            needsHardware(st.title) -> Triple("Precisa de OBD-II ou fio", ORANGE, rounds)
+            else -> Triple("Não chega", RED, rounds)
+        }
+    }
+
+    private fun buildCfg() {
+        val cfg = org.json.JSONObject()
+        for (st in steps) {
+            if (st.phases.size < 2) continue
+            val onM = st.phases[0].second; val offM = st.phases[1].second
+            if (onM.isEmpty()) continue
+            val a = valMap.optJSONObject(onM) ?: continue
+            val b = valMap.optJSONObject(offM) ?: continue
+            val ks = a.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                if (!(k.startsWith("MUDOU system/") || k.startsWith("MUDOU secure/") || k.startsWith("MUDOU global/"))) continue
+                val on = a.optString(k, ""); val off = b.optString(k, "")
+                if (on.isEmpty() || off.isEmpty() || on == off) continue
+                val lm = learned.optString(k, "")
+                if (lm.isEmpty() || lm == "?" || lm.substringBefore(":") != onM.substringBefore(":")) continue
+                val o = org.json.JSONObject()
+                o.put("key", k.removePrefix("MUDOU ")); o.put("on", on); o.put("off", off)
+                cfg.put(st.title, o)
+                break
+            }
+        }
+        dprefs.edit().putString("painelcfg", cfg.toString()).apply()
+    }
+
+    private fun refreshSummary() {
+        val box = sumBox ?: return
+        box.removeAllViews()
+        val items = testable()
+        val vs = items.map { verdict(it) }
+        val tested = vs.count { it.second != GRAY }
+        if (tested == 0) {
+            val t = TextView(this)
+            t.text = "Ainda sem testes.\n\nToque em  ▶ Passo a passo : o app mostra o que fazer no carro, com figura, e o resultado de cada função aparece aqui, com cor."
+            t.textSize = 16f
+            t.setTextColor(Color.parseColor("#5C6B80"))
+            t.setPadding(dp(18), dp(24), dp(18), dp(8))
+            box.addView(t)
+            return
+        }
+        val head = TextView(this)
+        head.text = "✔ " + vs.count { it.second == GREEN } + " chegam      ! " + vs.count { it.second == ORANGE } + " precisam de OBD ou fio      ✖ " + vs.count { it.second == RED } + " não chegam"
+        head.textSize = 14f
+        head.setTextColor(Color.parseColor("#1D2733"))
+        head.setPadding(dp(4), dp(2), dp(4), dp(8))
+        box.addView(head)
+        for (chunk in items.indices.chunked(3)) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            for (i in chunk) {
+                val st = items[i]; val v = vs[i]
+                val card = LinearLayout(this)
+                card.orientation = LinearLayout.VERTICAL
+                val g = pill(Color.WHITE, 14); g.setStroke(dp(2), v.second)
+                card.background = g
+                card.setPadding(dp(12), dp(8), dp(12), dp(8))
+                val t1 = TextView(this); t1.text = st.title; t1.textSize = 14f; t1.setTypeface(null, Typeface.BOLD); t1.setTextColor(Color.parseColor("#1D2733"))
+                val t2 = TextView(this); t2.text = v.first; t2.textSize = 13f; t2.setTextColor(v.second)
+                card.addView(t1); card.addView(t2)
+                if (v.third.isNotEmpty()) { val t3 = TextView(this); t3.text = v.third; t3.textSize = 11f; t3.setTextColor(GRAY); card.addView(t3) }
+                if (PainelCfg.has(this, st.title)) {
+                    val cb = android.widget.CheckBox(this)
+                    cb.text = "Usar no painel"; cb.textSize = 12f
+                    cb.isChecked = PainelCfg.enabled(this, st.title)
+                    cb.setOnCheckedChangeListener { _, on -> dprefs.edit().putBoolean("use_" + st.title, on).apply() }
+                    card.addView(cb)
+                }
+                val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                lp.setMargins(dp(3), dp(3), dp(3), dp(3))
+                row.addView(card, lp)
+            }
+            for (k in chunk.size until 3) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            box.addView(row)
+        }
+    }
+
+    private fun shortReport(): String {
+        val sb = StringBuilder("RESUMO DO DIAGNÓSTICO\n" + deviceInfo() + "\n")
+        for (st in testable()) {
+            val v = verdict(st)
+            val mark = when (v.second) { GREEN -> "✔"; ORANGE -> "!"; RED -> "✖"; else -> "–" }
+            sb.append(mark).append(" ").append(st.title).append(": ").append(v.first)
+            if (v.third.isNotEmpty()) sb.append("  [").append(v.third).append("]")
+            sb.append("\n")
+        }
+        if (adviceSet.isNotEmpty()) { sb.append("\nO QUE FAZER:\n"); for (a in adviceSet) sb.append("• ").append(a).append("\n") }
+        return sb.toString()
+    }
+
+    @Suppress("MissingPermission")
+    private fun obdTest() {
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 77)
+            add("Aceite a permissão de Bluetooth e toque em Teste OBD-II de novo")
+            return
+        }
+        add("OBD-II: procurando adaptador pareado…")
+        Thread {
+            fun say(t: String) { handler.post { add(t) } }
+            try {
+                val ad = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
+                if (ad == null || !ad.isEnabled) { say("OBD-II: Bluetooth desligado"); return@Thread }
+                val dev = ad.bondedDevices.firstOrNull { d -> val n = (d.name ?: "").lowercase(Locale.US); n.contains("obd") || n.contains("elm") || n.contains("v-link") || n.contains("vlink") }
+                if (dev == null) { say("OBD-II: nenhum adaptador pareado. Pareie o ELM327 (senha 1234 ou 0000) nos ajustes de Bluetooth e tente de novo."); return@Thread }
+                val sock = dev.createRfcommSocketToServiceRecord(java.util.UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"))
+                ad.cancelDiscovery()
+                sock.connect()
+                val out = sock.outputStream; val inp = sock.inputStream
+                fun cmd(c: String): String {
+                    out.write((c + "\r").toByteArray()); out.flush()
+                    val sb = StringBuilder(); val t0 = System.currentTimeMillis()
+                    while (System.currentTimeMillis() - t0 < 3000) {
+                        if (inp.available() > 0) { val ch = inp.read().toChar(); if (ch == '>') break; sb.append(ch) } else Thread.sleep(30)
+                    }
+                    return sb.toString().replace("\r", " ").replace("\n", " ").trim()
+                }
+                fun hex(r: String, pid: String, n: Int): List<Int>? {
+                    val h = r.replace(" ", "").uppercase(Locale.US); val i = h.indexOf("41" + pid)
+                    if (i < 0 || h.length < i + 4 + 2 * n) return null
+                    return (0 until n).map { h.substring(i + 4 + it * 2, i + 6 + it * 2).toInt(16) }
+                }
+                say("OBD-II: conectado a " + dev.name)
+                for (c in listOf("ATZ", "ATE0", "ATSP0")) say("  " + c + " → " + cmd(c))
+                val rpm = cmd("010C"); say("  RPM: " + (hex(rpm, "0C", 2)?.let { ((it[0] * 256 + it[1]) / 4).toString() } ?: ("sem resposta (" + rpm + ")")))
+                val tmp = cmd("0105"); say("  Temperatura da água: " + (hex(tmp, "05", 1)?.let { (it[0] - 40).toString() + " °C" } ?: ("sem resposta (" + tmp + ")")))
+                val vel = cmd("010D"); say("  Velocidade: " + (hex(vel, "0D", 1)?.let { it[0].toString() + " km/h" } ?: ("sem resposta (" + vel + ")")))
+                say("  Bateria: " + cmd("ATRV"))
+                sock.close()
+                say("OBD-II: terminado. Para a Hilux 2011 a ECU pode não responder; o relatório mostra o que veio.")
+            } catch (e: Exception) { say("OBD-II: erro " + e.javaClass.simpleName + ": " + (e.message ?: "")) }
+        }.start()
+    }
+
     private fun summary() {
         add("========== RESUMO DO APARELHO ==========")
         add("Modelo: " + Build.MANUFACTURER + " " + Build.MODEL + " | Android " + Build.VERSION.RELEASE + " | " + Build.DISPLAY)
@@ -1022,7 +1201,10 @@ class DiagActivity : Activity() {
         root.addView(st0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(6); it.bottomMargin = dp(4) })
         bStart = btn("Iniciar")
         val bClear = btn("Limpar")
-        val bSum = btn("Resumo do aparelho")
+        val bSum = btn("Info do aparelho")
+        val bShort = btn("Exportar resumo")
+        val bRec = btn("Gravar sinais: não")
+        val bObd = btn("Teste OBD-II")
         val bWiz = btn("▶ Passo a passo", true)
         val bFil = btn("Só mudanças: não")
         val bLive = btn("Ao vivo: não")
@@ -1093,9 +1275,9 @@ class DiagActivity : Activity() {
         body.addView(left, LinearLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.MATCH_PARENT))
         left.visibility = View.GONE
         val groups: List<List<Button>> = listOf(
-            listOf(bSum, bSpd, bGps, bCt, bCam, bSens, bRaw, bRep),
-            listOf(bSave, bCopy, bShare, bCfg, bHis, bClear),
-            listOf(bFil, bLive, bRnd, bTrip, bDark, bSh, bApps),
+            listOf(bSum, bSpd, bGps, bCt, bCam, bSens, bRaw, bObd, bRep),
+            listOf(bShort, bSave, bCopy, bShare, bCfg, bHis, bClear),
+            listOf(bFil, bLive, bRnd, bTrip, bRec, bDark, bSh, bApps),
             emptyList())
         fun pickTab(i: Int) {
             panel.removeAllViews()
@@ -1120,7 +1302,35 @@ class DiagActivity : Activity() {
         val sl = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         sl.leftMargin = dp(10)
         body.addView(scroll, sl)
+        val modeRow = LinearLayout(this)
+        modeRow.orientation = LinearLayout.HORIZONTAL
+        val bModeSum = btn("Resumo")
+        val bModeLog = btn("Registro técnico")
+        modeRow.addView(bModeSum); modeRow.addView(bModeLog)
+        val sBox = LinearLayout(this)
+        sBox.orientation = LinearLayout.VERTICAL
+        sumBox = sBox
+        val sScroll = ScrollView(this)
+        sScroll.addView(sBox)
+        val slp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        slp.leftMargin = dp(10)
+        body.addView(sScroll, slp)
+        fun showMode(m: Int) {
+            sScroll.visibility = if (m == 0) View.VISIBLE else View.GONE
+            scroll.visibility = if (m == 1) View.VISIBLE else View.GONE
+            bModeSum.background = pill(if (m == 0) Color.parseColor("#2F6FC0") else Color.parseColor("#E3E9F3"))
+            bModeSum.setTextColor(if (m == 0) Color.WHITE else Color.parseColor("#1D2733"))
+            bModeLog.background = pill(if (m == 1) Color.parseColor("#2F6FC0") else Color.parseColor("#E3E9F3"))
+            bModeLog.setTextColor(if (m == 1) Color.WHITE else Color.parseColor("#1D2733"))
+            if (m == 0) refreshSummary()
+        }
+        bModeSum.setOnClickListener { showMode(0) }
+        bModeLog.setOnClickListener { showMode(1) }
+        root.addView(modeRow)
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        statsTv?.visibility = View.GONE
+        status.visibility = View.GONE
+        showMode(0)
         val frame = FrameLayout(this)
         frame.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val wv = buildWizard()
@@ -1160,7 +1370,7 @@ class DiagActivity : Activity() {
                 running = false; bStart.text = "Iniciar"; status.text = "Parado."
             }
         }
-        bClear.setOnClickListener { lines.clear(); results.clear(); okCount = 0; noCount = 0; sigTotal = 0; refreshLog() }
+        bClear.setOnClickListener { lines.clear(); results.clear(); resMap.clear(); okCount = 0; noCount = 0; sigTotal = 0; refreshLog(); refreshSummary() }
         bSum.setOnClickListener { summary() }
         bSh.setOnClickListener {
             if (!ShellAccess.running()) add("Shizuku não está ligado. Abra o app Shizuku e inicie primeiro.")
@@ -1170,6 +1380,14 @@ class DiagActivity : Activity() {
 
         bGps.setOnClickListener { toggleGps() }
         bSens.setOnClickListener { toggleSensors() }
+        bShort.setOnClickListener { shareFile("resumo-hilux-" + stamp() + ".txt", "text/plain", shortReport()) }
+        bRec.setOnClickListener {
+            recording = !recording
+            bRec.text = "Gravar sinais: " + (if (recording) "sim" else "não")
+            add(if (recording) "Gravando todos os sinais em: " + File(getExternalFilesDir(null), "gravacao-sinais.txt").absolutePath else "Gravação parada")
+            if (recording && !running) bStart.performClick()
+        }
+        bObd.setOnClickListener { obdTest() }
         bCam.setOnClickListener { toggleCamera() }
         bRaw.setOnClickListener { rawInput() }
         bApps.setOnClickListener {
