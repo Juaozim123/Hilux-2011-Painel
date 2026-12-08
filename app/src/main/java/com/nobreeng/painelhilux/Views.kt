@@ -611,6 +611,12 @@ class RailIcon(ctx: Context, var kind: Int) : View(ctx) {
                 path.lineTo(13f, 6f); path.lineTo(8.5f, 10f); path.close()
                 c.drawPath(path, p)
             }
+            19 -> {
+                val a1 = Path(); a1.addCircle(12f, 12f, 8f, Path.Direction.CW)
+                val b1 = Path(); b1.addCircle(16.5f, 8.5f, 7f, Path.Direction.CW)
+                a1.op(b1, Path.Op.DIFFERENCE)
+                c.drawPath(a1, p)
+            }
             else -> {
                 c.drawCircle(12f, 12f, 8.5f, p)
                 c.drawLine(12f, 11f, 12f, 16f, p)

@@ -168,6 +168,7 @@ class MainActivity : Activity() {
             applyDayNight()
             syncHeadlamp()
             syncReverse()
+            updateDate()
             ui.postDelayed(this, 1500)
         }
     }
@@ -195,7 +196,7 @@ class MainActivity : Activity() {
         root = FrameLayout(this)
         root.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#E4EAF3"), Color.parseColor("#EDF1F7"))
+            intArrayOf(Color.parseColor("#E6ECF8"), Color.parseColor("#EAF2EE"))
         )
         buildHome()
         buildDrawer()
@@ -381,6 +382,24 @@ class MainActivity : Activity() {
 
     private fun d(v: Number): Int = (v.toFloat() * s).toInt()
 
+    // coordenadas da prévia (barra de baixo de 60 px) convertidas para o palco do app
+    private fun fx(x: Number) = 640f + (x.toFloat() - 640f) * 1.0909f
+    private fun fy(y: Number) = y.toFloat() * 1.0909f
+    private fun fl(l: Number) = l.toFloat() * 1.0909f
+    private fun pv(x: Number, y: Number, w: Number, h: Number): FrameLayout.LayoutParams = lp(d(fl(w)), d(fl(h)), d(fx(x)), d(fy(y)))
+
+    private lateinit var dateTv: TextView
+    private lateinit var navVolTv: TextView
+
+    private fun updateDate() {
+        try {
+            val f = java.text.SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR"))
+            f.timeZone = java.util.TimeZone.getTimeZone("America/Fortaleza")
+            val t = f.format(java.util.Date()).replace("-feira", "")
+            dateTv.text = t.replaceFirstChar { it.uppercase() }
+        } catch (e: Exception) { }
+    }
+
     private fun lp(w: Int, h: Int, l: Int, t: Int): FrameLayout.LayoutParams {
         val p = FrameLayout.LayoutParams(w, h)
         p.leftMargin = l
@@ -471,6 +490,7 @@ class MainActivity : Activity() {
         refreshMusic()
         volText.text = "Volume " + am.getStreamVolume(AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         sideMic.state = if (am.isMicrophoneMute) 3 else 0
+        if (::navVolTv.isInitialized) navVolTv.text = am.getStreamVolume(AudioManager.STREAM_MUSIC).toString()
     }
 
     // ---------- música de verdade (título, artista e letra) ----------
@@ -719,23 +739,21 @@ class MainActivity : Activity() {
             p.leftMargin = d(l); p.topMargin = d(t); p.width = d(w); p.height = d(h)
             view.layoutParams = p
         }
-        val show = if (v) View.GONE else View.VISIBLE
         if (v) {
-            place(mapCard, 24, 48, 860, 608)
-            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(544); it.requestLayout() }
-            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(492); it.requestLayout() }
-            place(heroCard, 900, 48, 356, 260)
-            place(truck, 908, 56, 340, 248)
-            place(cpPanel, 900, 48, 356, 260)
-            place(musicCard, 900, 324, 356, 332)
+            place(mapCard, 25, 57, 870, 598)
+            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(478); it.requestLayout() }
+            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(420); it.requestLayout() }
+            place(heroCard, 910, 57, 345, 240)
+            place(truck, 914, 66, 337, 176)
+            place(cpPanel, 910, 57, 345, 240)
             volPanel.visibility = View.GONE
         } else {
-            place(mapCard, 24, 48, 560, 396)
-            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(332); it.requestLayout() }
-            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(280); it.requestLayout() }
-            place(heroCard, 600, 48, 656, 396)
-            place(truck, 604, 80, 648, 300)
-            place(cpPanel, 600, 48, 656, 396)
+            place(mapCard, 25, 57, 738, 598)
+            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(478); it.requestLayout() }
+            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(420); it.requestLayout() }
+            place(heroCard, 781, 57, 475, 338)
+            place(truck, 785, 84, 467, 250)
+            place(cpPanel, 781, 57, 475, 338)
         }
         applyCards()
         expBtn.text = if (v) "⤡ Recolher" else "⤢ Expandir"
@@ -743,65 +761,29 @@ class MainActivity : Activity() {
 
     private fun vis(key: String, def: Boolean = true) = if (prefs.getBoolean(key, def)) View.VISIBLE else View.GONE
 
-    // Cartão de música: ocupa o espaço dos cartões escondidos (motor/relógio) e vira horizontal com letra grande
+    // Cartão de música no canto de baixo à direita (igual à prévia)
     private fun layoutMusic() {
         val p = musicCard.layoutParams as FrameLayout.LayoutParams
-        var w = 816
-        var wide = true
-        if (mapExpanded) { w = 356; wide = false }
-        else {
-            val mo = prefs.getBoolean("show_motor", false)
-            val co = prefs.getBoolean("show_clock", false)
-            w = 816 - ((if (mo) 1 else 0) + (if (co) 1 else 0)) * 256
-            wide = w >= 560
-            p.leftMargin = d(440); p.topMargin = d(472); p.height = d(184)
-            var x = 440 + w + 16
-            fun put(v: View) {
-                val q = v.layoutParams as FrameLayout.LayoutParams
-                q.leftMargin = d(x); q.topMargin = d(472); q.width = d(240); q.height = d(184)
-                v.layoutParams = q
-                x += 256
-            }
-            if (mo) put(motorCard)
-            if (co) put(clockCard)
-        }
-        p.width = d(w)
+        val big = mapExpanded
+        if (big) { p.leftMargin = d(910); p.topMargin = d(313); p.width = d(345); p.height = d(342) }
+        else { p.leftMargin = d(781); p.topMargin = d(412); p.width = d(475); p.height = d(242) }
         musicCard.layoutParams = p
-        musicCard.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        val tp = musicText.layoutParams as LinearLayout.LayoutParams
-        val bp = musicRow.layoutParams as LinearLayout.LayoutParams
-        musicArt.visibility = if (wide) View.VISIBLE else View.GONE
-        if (wide) {
-            tp.width = 0; tp.height = MATCH; tp.weight = 1f
-            bp.width = WRAP; bp.height = MATCH; bp.weight = 0f
-            musicText.gravity = Gravity.CENTER_VERTICAL
-            musicTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(30).toFloat())
-            musicArtist.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(22).toFloat())
-            musicLyric.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(30).toFloat())
-            musicLyric.maxLines = 2
-        } else {
-            tp.width = MATCH; tp.height = WRAP; tp.weight = 0f
-            bp.width = MATCH; bp.height = 0; bp.weight = 1f
-            musicText.gravity = Gravity.TOP
-            musicTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(26).toFloat())
-            musicArtist.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(17).toFloat())
-            musicLyric.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(if (mapExpanded) 24 else 20).toFloat())
-            musicLyric.maxLines = if (mapExpanded) 4 else 2
-        }
-        musicText.layoutParams = tp
-        musicRow.layoutParams = bp
+        val px = TypedValue.COMPLEX_UNIT_PX
+        musicTitle.setTextSize(px, d(if (big) 27 else 31).toFloat())
+        musicArtist.setTextSize(px, d(if (big) 19 else 21).toFloat())
+        musicLyric.setTextSize(px, d(if (big) 22 else 17).toFloat())
+        musicLyric.maxLines = if (big) 4 else 1
+        val ap = musicArt.layoutParams as LinearLayout.LayoutParams
+        ap.width = d(if (big) 84 else 112); ap.height = ap.width
+        musicArt.layoutParams = ap
     }
 
     private fun applyCards() {
         if (mapExpanded) {
             speedCard.visibility = View.GONE
-            motorCard.visibility = View.GONE
-            clockCard.visibility = View.GONE
             musicCard.visibility = View.VISIBLE
         } else {
             speedCard.visibility = vis("show_speed")
-            motorCard.visibility = vis("show_motor", false)
-            clockCard.visibility = vis("show_clock", false)
             musicCard.visibility = vis("show_music")
         }
         layoutMusic()
@@ -878,41 +860,69 @@ class MainActivity : Activity() {
         return c
     }
 
-    private fun buildHome() {
+    private fun pillBg(col: Int, stroke: Int = 0): GradientDrawable {
+        val g = bg(col, 20)
+        if (stroke != 0) g.setStroke(d(1), stroke)
+        return g
+    }
 
-        // cartão grande da direita: a Hilux
+    private fun buildHome() {
+        // faixa de cima: data
+        dateTv = text("", 18, Color.parseColor("#7B8798"))
+        root.addView(dateTv, lp(WRAP, WRAP, d(30), d(14)))
+        updateDate()
+
+        // cartão da Hilux
         heroCard = FrameLayout(this)
-        heroCard.background = bg(Color.WHITE, 18)
-        root.addView(heroCard, lp(d(656), d(396), d(600), d(48)))
+        heroCard.background = bg(Color.WHITE, 30)
+        heroCard.elevation = d(6).toFloat()
+        root.addView(heroCard, pv(769, 52, 435, 310))
         truck = TruckView(this)
-        root.addView(truck, lp(d(648), d(300), d(604), d(80)))
+        root.addView(truck, pv(773, 76, 428, 230))
         reverseTag = text("RÉ ENGATADA", 22, Color.WHITE, true)
         reverseTag.background = bg(Color.parseColor("#D93A3A"), 18)
         reverseTag.setPadding(d(22), d(8), d(22), d(8))
         reverseTag.visibility = View.GONE
-        root.addView(reverseTag, lp(WRAP, WRAP, d(604) + d(648) / 2 - d(95), d(72)))
+        root.addView(reverseTag, lp(WRAP, WRAP, d(fx(986)) - d(95), d(fy(66))))
         truck.onLightsChanged = { on -> mapCar?.lightsOn = on }
-        // estado do carro no rodapé do cartão da Hilux
+        // Farol e Ré no pé do cartão
         val strip = LinearLayout(this)
-        chipLight = text("💡 Farol", 17, SUB)
-        chipLight.background = bg(Color.parseColor("#EEF2F8"), 14)
+        chipLight = text("💡 Farol", 16, SUB)
+        chipLight.background = pillBg(Color.WHITE, Color.parseColor("#D9E0EC"))
         chipLight.setPadding(d(14), d(6), d(14), d(6))
-        chipRev = text("↩ Ré", 17, SUB)
-        chipRev.background = bg(Color.parseColor("#EEF2F8"), 14)
+        chipRev = text("↩ Ré", 16, SUB)
+        chipRev.background = pillBg(Color.WHITE, Color.parseColor("#D9E0EC"))
         chipRev.setPadding(d(14), d(6), d(14), d(6))
         strip.addView(chipLight)
         val cp2 = LinearLayout.LayoutParams(WRAP, WRAP)
         cp2.leftMargin = d(8)
         strip.addView(chipRev, cp2)
         val sp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START)
-        sp.leftMargin = d(18); sp.bottomMargin = d(14)
+        sp.leftMargin = d(20); sp.bottomMargin = d(16)
         heroCard.addView(strip, sp)
+
+        // temperatura e bateria no canto do cartão (valores reais virão do OBD-II)
+        motorCard = LinearLayout(this)
+        motorCard.orientation = LinearLayout.VERTICAL
+        motorCard.gravity = Gravity.END
+        for (t in arrayOf("— °C", "— V")) {
+            val pl = text(t, 20, TEXT, true)
+            pl.background = pillBg(Color.parseColor("#EEF2F9"))
+            pl.setPadding(d(18), d(8), d(18), d(8))
+            val q = LinearLayout.LayoutParams(WRAP, WRAP)
+            q.bottomMargin = d(8)
+            motorCard.addView(pl, q)
+        }
+        val mp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
+        mp.topMargin = d(18); mp.rightMargin = d(18)
+        heroCard.addView(motorCard, mp)
+        clockCard = LinearLayout(this)
 
         // Painel do CarPlay (aparece no modo CarPlay)
         cpPanel = LinearLayout(this)
         cpPanel.orientation = LinearLayout.VERTICAL
         cpPanel.gravity = Gravity.CENTER
-        cpPanel.background = bg(Color.parseColor("#1C2433"), 18)
+        cpPanel.background = bg(Color.parseColor("#1C2433"), 30)
         cpPanel.visibility = View.GONE
         cpPanel.addView(text("Apple CarPlay", 38, Color.WHITE, true))
         cpPanel.addView(text("Conexão pelo ZLink", 22, Color.parseColor("#9FB0C8")))
@@ -923,7 +933,7 @@ class MainActivity : Activity() {
         val bp = LinearLayout.LayoutParams(WRAP, WRAP)
         bp.topMargin = d(24)
         cpPanel.addView(cpBtn, bp)
-        root.addView(cpPanel, lp(d(656), d(396), d(600), d(48)))
+        root.addView(cpPanel, pv(769, 52, 435, 310))
 
         // Chave Multimídia | CarPlay, na faixa de cima
         val seg = LinearLayout(this)
@@ -947,49 +957,40 @@ class MainActivity : Activity() {
         root.addView(seg, lp(WRAP, WRAP, d(500), d(10)))
         setMode(false)
 
-        // cartão de velocidade com os 3 atalhos (internet, som, microfone)
-        speedCard = FrameLayout(this)
-        speedCard.background = bg(Color.WHITE, 18)
-        root.addView(speedCard, lp(d(400), d(184), d(24), d(472)))
-        speedTv = text("0", 64, TEXT, true)
-        speedCard.addView(speedTv, lp(WRAP, WRAP, d(22), d(8)))
-        speedCard.addView(text("km/h", 18, SUB), lp(WRAP, WRAP, d(24), d(84)))
-        limitTv = text("", 34, TEXT, true)
-        limitTv.gravity = Gravity.CENTER
-        limitTv.background = GradientDrawable().also { g -> g.shape = GradientDrawable.OVAL; g.setColor(Color.WHITE); g.setStroke(d(7), Color.parseColor("#D93A3A")) }
-        limitTv.visibility = View.GONE
-        speedCard.addView(limitTv, lp(d(84), d(84), d(292), d(14)))
-        sideNet = sideButton(speedCard, 0, 40) { connectInternet() }
-        sideAud = sideButton(speedCard, 1, 162) { toggleVolPanel() }
-        sideMic = sideButton(speedCard, 2, 284) { toggleMic() }
+        // ícones de internet, som e microfone na faixa de cima
+        fun topBtn(kind: Int, x: Int, a: () -> Unit): SideIcon {
+            val b = FrameLayout(this)
+            val ic = SideIcon(this, kind)
+            b.addView(ic, FrameLayout.LayoutParams(d(30), d(30), Gravity.CENTER))
+            b.setOnClickListener { a() }
+            root.addView(b, lp(d(54), d(44), d(fx(x)) - d(27), d(2)))
+            return ic
+        }
+        sideNet = topBtn(0, 1097) { connectInternet() }
+        sideAud = topBtn(1, 1141) { toggleVolPanel() }
+        sideMic = topBtn(2, 1185) { toggleMic() }
         buildVolPanel()
 
-        // Cartões
+        // cartões
         buildMapCard()
         buildMusicCard()
         buildAppsCard()
         appsCard.visibility = View.GONE
 
-        // motor / bateria (valores reais virão do OBD-II)
-        motorCard = LinearLayout(this)
-        motorCard.orientation = LinearLayout.VERTICAL
-        motorCard.background = bg(Color.WHITE, 18)
-        motorCard.setPadding(d(24), d(18), d(24), d(18))
-        motorCard.addView(text("Motor", 20, SUB))
-        motorCard.addView(text("— °C", 44, TEXT, true))
-        motorCard.addView(text("Bateria", 20, SUB))
-        motorCard.addView(text("— V", 34, TEXT, true))
-        root.addView(motorCard, lp(d(240), d(184), d(1016), d(472)))
-
-        // hora e data
-        clockCard = LinearLayout(this)
-        clockCard.orientation = LinearLayout.VERTICAL
-        clockCard.gravity = Gravity.CENTER_VERTICAL
-        clockCard.background = bg(Color.WHITE, 18)
-        clockCard.setPadding(d(26), d(18), d(24), d(18))
-        clockCard.addView(clockText("HH:mm", 66, TEXT, true))
-        clockCard.addView(clockText("dd/MM/yyyy  EEE", 20, SUB, false))
-        root.addView(clockCard, lp(d(240), d(184), d(1016), d(472)))
+        // velocidade sobre o mapa
+        speedCard = FrameLayout(this)
+        speedCard.background = bg(Color.WHITE, 18)
+        speedCard.elevation = d(6).toFloat()
+        root.addView(speedCard, pv(90, 520, 62, 68))
+        speedTv = text("0", 34, TEXT, true)
+        speedCard.addView(speedTv, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL).also { it.topMargin = d(6) })
+        speedCard.addView(text("km/h", 13, SUB), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).also { it.bottomMargin = d(7) })
+        // limite de velocidade da via
+        limitTv = text("", 26, TEXT, true)
+        limitTv.gravity = Gravity.CENTER
+        limitTv.background = GradientDrawable().also { g -> g.shape = GradientDrawable.OVAL; g.setColor(Color.WHITE); g.setStroke(d(5), Color.parseColor("#D93A3A")) }
+        limitTv.visibility = View.GONE
+        root.addView(limitTv, pv(681, 529, 58, 58))
     }
 
     private fun sideButton(parent: FrameLayout, kind: Int, left: Int, action: () -> Unit): SideIcon {
@@ -1024,7 +1025,7 @@ class MainActivity : Activity() {
         val ep = LinearLayout.LayoutParams(MATCH, WRAP)
         ep.topMargin = d(8)
         volPanel.addView(eq, ep)
-        root.addView(volPanel, lp(d(240), d(190), d(906), d(176)))
+        root.addView(volPanel, lp(d(240), d(190), d(1012), d(56)))
     }
 
     private fun buildMapCard() {
@@ -1046,35 +1047,33 @@ class MainActivity : Activity() {
             mapCar!!.overlay = true
         } catch (e: Throwable) { }
         card.addView(mapCar, FrameLayout.LayoutParams(MATCH, MATCH))
-        val lbl = text("●  GPS", 17, SUB)
-        lbl.background = bg(Color.parseColor("#E6FFFFFF"), 14)
-        lbl.setPadding(d(12), d(4), d(12), d(4))
-        card.addView(lbl, lp(WRAP, WRAP, d(14), d(12)))
 
         val bar = LinearLayout(this)
-        bar.gravity = Gravity.END
+        bar.gravity = Gravity.START
         expBtn = text("⤢ Expandir", 16, TEXT)
-        expBtn.background = bg(Color.parseColor("#F2FFFFFF"), 16)
-        expBtn.setPadding(d(14), d(7), d(14), d(7))
+        expBtn.background = bg(Color.WHITE, 22)
+        expBtn.elevation = d(3).toFloat()
+        expBtn.setPadding(d(16), d(8), d(16), d(8))
         expBtn.setOnClickListener { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
         val g = text("Abrir no Google", 16, Color.WHITE)
-        g.background = bg(ACCENT, 16)
-        g.setPadding(d(14), d(7), d(14), d(7))
+        g.background = bg(ACCENT, 22)
+        g.setPadding(d(16), d(8), d(16), d(8))
         g.setOnClickListener { AppUtils.launch(this, AppUtils.find(apps, "Maps", "Mapas")) }
         val gp = LinearLayout.LayoutParams(WRAP, WRAP)
         gp.leftMargin = d(8)
         val rt = text("🧭 Rota", 16, TEXT)
-        rt.background = bg(Color.parseColor("#F2FFFFFF"), 16)
-        rt.setPadding(d(14), d(7), d(14), d(7))
+        rt.background = bg(Color.WHITE, 22)
+        rt.elevation = d(3).toFloat()
+        rt.setPadding(d(16), d(8), d(16), d(8))
         rt.setOnClickListener { toggleRouteBar() }
         val rp = LinearLayout.LayoutParams(WRAP, WRAP)
         rp.rightMargin = d(8)
         bar.addView(rt, rp)
         bar.addView(expBtn)
         bar.addView(g, gp)
-        val bp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
-        bp.topMargin = d(10)
-        bp.rightMargin = d(12)
+        val bp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)
+        bp.topMargin = d(14)
+        bp.leftMargin = d(14)
         card.addView(bar, bp)
 
         // atalhos de rota: Casa, Trabalho e Buscar (abrem o Google Maps já com o trânsito)
@@ -1108,7 +1107,7 @@ class MainActivity : Activity() {
         chip("🔍 Buscar", null)
         routeBar = routes
         routes.visibility = View.GONE
-        card.addView(routes, lp(MATCH, WRAP, 0, d(396) - d(64)))
+        card.addView(routes, lp(MATCH, WRAP, 0, d(478)))
 
         // faixa com tempo estimado, trânsito e botões Navegar / limpar
         val eta = LinearLayout(this)
@@ -1130,12 +1129,13 @@ class MainActivity : Activity() {
         eta.addView(x)
         eta.visibility = View.GONE
         etaBar = eta
-        card.addView(eta, lp(WRAP, WRAP, d(12), d(396) - d(64) - d(52)))
+        card.addView(eta, lp(WRAP, WRAP, d(100), d(420)))
 
         card.setOnClickListener { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
-        clipRound(card, 26)
+        clipRound(card, 30)
+        card.elevation = d(6).toFloat()
         mapCard = card
-        root.addView(card, lp(d(560), d(396), d(24), d(48)))
+        root.addView(card, pv(76, 52, 677, 548))
     }
 
     private var routeBar: LinearLayout? = null
@@ -1272,65 +1272,69 @@ class MainActivity : Activity() {
     private fun buildMusicCard() {
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
-        card.setPadding(d(20), d(18), d(20), d(18))
-        card.background = bg(CARD, 26)
-        musicTitle = text("Música", 26, TEXT, true)
+        card.setPadding(d(26), d(22), d(26), d(18))
+        card.background = bg(Color.WHITE, 30)
+        card.elevation = d(6).toFloat()
+        musicTitle = text("Música", 31, TEXT, true)
         musicTitle.maxLines = 1
         musicTitle.ellipsize = android.text.TextUtils.TruncateAt.END
-        val titleRow = LinearLayout(this)
-        titleRow.gravity = Gravity.CENTER_VERTICAL
-        titleRow.addView(musicTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
-        val radioChip = text("📻 Rádio", 17, ACCENT)
-        radioChip.background = bg(Color.parseColor("#E3E9F3"), 14)
-        radioChip.setPadding(d(12), d(4), d(12), d(4))
-        radioChip.setOnClickListener { openRadio() }
-        titleRow.addView(radioChip)
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        musicText = col
-        col.addView(titleRow)
-        musicArtist = text("Controla o player do iPhone", 17, SUB)
+        musicArtist = text("Parado", 21, SUB)
         musicArtist.maxLines = 1
         musicArtist.ellipsize = android.text.TextUtils.TruncateAt.END
-        col.addView(musicArtist)
-        musicLyric = text("", 20, ACCENT, true)
-        musicLyric.maxLines = 2
+        musicLyric = text("", 17, ACCENT, true)
+        musicLyric.maxLines = 1
         musicLyric.ellipsize = android.text.TextUtils.TruncateAt.END
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.gravity = Gravity.CENTER_VERTICAL
+        musicText = col
+        col.addView(musicTitle)
+        col.addView(musicArtist)
         col.addView(musicLyric)
         val prog = FrameLayout(this)
         prog.background = bg(Color.parseColor("#DCE4F2"), 4)
         musicFill = View(this)
         musicFill.background = bg(ACCENT, 4)
         prog.addView(musicFill, FrameLayout.LayoutParams(0, MATCH))
-        col.addView(prog, LinearLayout.LayoutParams(MATCH, d(6)).also { it.topMargin = d(10) })
+        col.addView(prog, LinearLayout.LayoutParams(MATCH, d(7)).also { it.topMargin = d(12) })
         musicArt = ImageView(this)
         musicArt.scaleType = ImageView.ScaleType.CENTER_CROP
-        musicArt.background = bg(Color.parseColor("#DCE4F2"), 16)
+        musicArt.background = bg(Color.parseColor("#DCE4F2"), 20)
         musicArt.clipToOutline = true
         musicArt.outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, d(16).toFloat()) }
+            override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, d(20).toFloat()) }
         }
-        card.addView(musicArt, LinearLayout.LayoutParams(d(130), d(130)).also { it.rightMargin = d(20); it.gravity = Gravity.CENTER_VERTICAL })
-        card.addView(col, LinearLayout.LayoutParams(MATCH, WRAP))
+        val top = LinearLayout(this)
+        top.gravity = Gravity.CENTER_VERTICAL
+        top.addView(musicArt, LinearLayout.LayoutParams(d(112), d(112)).also { it.rightMargin = d(22) })
+        top.addView(col, LinearLayout.LayoutParams(0, d(112), 1f))
+        card.addView(top, LinearLayout.LayoutParams(MATCH, WRAP))
         card.setOnClickListener {
             if (!listenerOk()) {
                 try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (e: Exception) { toast("Abra Ajustes > Notificações > Acesso") }
             }
         }
         val row = LinearLayout(this)
-        row.gravity = Gravity.CENTER
-        row.addView(roundBtn("◀◀", 52, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) })
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        row.addView(roundBtn("◀◀", 54, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) })
         playBtn = roundBtn("▶", 68, true) {
             sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             ui.postDelayed({ refreshStates() }, 700)
         }
         row.addView(playBtn)
-        row.addView(roundBtn("▶▶", 52, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) })
+        row.addView(roundBtn("▶▶", 54, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) })
+        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val fm = roundBtn("FM", 54, false) { openRadio() }
+        fm.setTextColor(Color.parseColor("#E08A12"))
+        fm.setTypeface(fm.typeface, Typeface.BOLD)
+        fm.background = oval(Color.parseColor("#FFF1DC"))
+        row.addView(fm)
         musicRow = row
         card.addView(row, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        clipRound(card, 26)
+        clipRound(card, 30)
         musicCard = card
-        root.addView(card, lp(d(816), d(184), d(440), d(472)))
+        root.addView(card, pv(769, 378, 435, 222))
     }
 
     private fun appTile(label: String, entry: AppEntry?, action: () -> Unit): View {
@@ -1596,7 +1600,7 @@ class MainActivity : Activity() {
     // ---------- barra inferior fixa (estilo DuDu) ----------
 
     private val NAV = 60
-    private val NAV_SLOTS = 5
+    private val NAV_SLOTS = 7
     private lateinit var navPlay: RailIcon
     private lateinit var navSub: TextView
     private lateinit var navTitle: TextView
@@ -1682,7 +1686,8 @@ class MainActivity : Activity() {
         val n = LinearLayout(this)
         n.orientation = LinearLayout.HORIZONTAL
         n.gravity = Gravity.CENTER_VERTICAL
-        n.setBackgroundColor(Color.parseColor("#F9FAFD"))
+        n.setBackgroundColor(Color.WHITE)
+        n.elevation = d(10).toFloat()
         n.setPadding(d(18), 0, d(18), 0)
         navBar = n
 
@@ -1690,82 +1695,71 @@ class MainActivity : Activity() {
             val ic = RailIcon(this, kind)
             ic.tint = NAVGREY
             val box = FrameLayout(this)
-            box.addView(ic, FrameLayout.LayoutParams(d(30), d(30), Gravity.CENTER))
+            box.addView(ic, FrameLayout.LayoutParams(d(28), d(28), Gravity.CENTER))
             box.setOnClickListener { act() }
             n.addView(box, LinearLayout.LayoutParams(d(w), MATCH))
             return ic
         }
-        icon(8, 76) { setNavHidden(true) }
-        icon(0, 70) { if (radioOpen) closeRadio() else if (setOpen) closeSettingsScreen() else if (drawerOpen) closeDrawer() }
-        icon(10, 70) { goHome() }
-
-        // mini-player
-        val mp = LinearLayout(this)
-        mp.orientation = LinearLayout.HORIZONTAL
-        mp.gravity = Gravity.CENTER_VERTICAL
-        mp.setPadding(d(16), 0, d(8), 0)
-        val note = FrameLayout(this)
-        note.background = bg(Color.parseColor("#F1F4FA"), 10)
-        val nt = text("♫", 26, Color.parseColor("#5F86C4"), true)
-        nt.gravity = Gravity.CENTER
-        note.addView(nt, FrameLayout.LayoutParams(MATCH, MATCH))
-        mp.addView(note, LinearLayout.LayoutParams(d(44), d(44)))
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        col.setPadding(d(14), 0, 0, 0)
-        navTitle = text("Música", 18, TEXT)
-        navTitle.maxLines = 1
-        navTitle.ellipsize = android.text.TextUtils.TruncateAt.END
-        col.addView(navTitle)
-        navSub = text("Parado", 15, SUB)
-        navSub.maxLines = 1
-        navSub.ellipsize = android.text.TextUtils.TruncateAt.END
-        col.addView(navSub)
-        mp.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
-        navPlay = RailIcon(this, 11)
-        navPlay.tint = NAVGREY
-        val pb = FrameLayout(this)
-        pb.addView(navPlay, FrameLayout.LayoutParams(d(30), d(30), Gravity.CENTER))
-        pb.setOnClickListener {
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            ui.postDelayed({ refreshStates() }, 700)
+        fun sep() {
+            val v = View(this)
+            v.setBackgroundColor(Color.parseColor("#E1E6EF"))
+            val q = LinearLayout.LayoutParams(d(1), d(30))
+            q.leftMargin = d(10); q.rightMargin = d(10)
+            n.addView(v, q)
         }
-        mp.addView(pb, LinearLayout.LayoutParams(d(56), MATCH))
-        // mini-player removido da barra (o cartão de música da tela inicial já faz isso)
-        n.addView(View(this), LinearLayout.LayoutParams(d(30), 1))
+        // o mini-player saiu da barra (o cartão de música da tela inicial já faz isso)
+        navPlay = RailIcon(this, 11)
+        navTitle = text("Música", 18, TEXT)
+        navSub = text("Parado", 15, SUB)
 
-        // atalhos: [slot 0] [tile verde = todos os apps] [slots 1..4]
+        icon(8, 60) { setNavHidden(true) }
+        icon(0, 56) { if (radioOpen) closeRadio() else if (setOpen) closeSettingsScreen() else if (drawerOpen) closeDrawer() }
+        icon(10, 60) { goHome() }
+        icon(12, 60) { if (drawerOpen) closeDrawer() else openDrawer() }
+        sep()
+        // volume − 18 +
+        fun vbtn(t: String, up: Boolean) {
+            val b = text(t, 34, NAVGREY)
+            b.gravity = Gravity.CENTER
+            b.setOnClickListener { changeVol(up) }
+            n.addView(b, LinearLayout.LayoutParams(d(44), MATCH))
+        }
+        vbtn("−", false)
+        navVolTv = text("0", 30, TEXT, true)
+        navVolTv.gravity = Gravity.CENTER
+        n.addView(navVolTv, LinearLayout.LayoutParams(d(56), MATCH))
+        vbtn("+", true)
+        sep()
+
+        // atalhos de apps (toque abre, segurar troca)
         fun slot(i: Int) {
-            val s = FrameLayout(this)
-            s.setOnClickListener {
+            val sl = FrameLayout(this)
+            sl.setOnClickListener {
                 val a = navApp(i)
                 if (a == null) pickNavApp(i) else if (isOwnRadio(a)) openRadio() else AppUtils.launch(this, a)
             }
-            s.setOnLongClickListener { pickNavApp(i); true }
-            navSlots.add(s)
-            val p = LinearLayout.LayoutParams(d(46), d(46))
-            p.leftMargin = d(10); p.rightMargin = d(10)
-            n.addView(s, p)
+            sl.setOnLongClickListener { pickNavApp(i); true }
+            navSlots.add(sl)
+            val q = LinearLayout.LayoutParams(d(46), d(46))
+            q.leftMargin = d(7); q.rightMargin = d(7)
+            n.addView(sl, q)
         }
-        slot(0)
-        val allApps = FrameLayout(this)
-        allApps.background = bg(Color.parseColor("#7FAE45"), 11)
-        val ai = RailIcon(this, 12)
-        ai.tint = Color.WHITE
-        allApps.addView(ai, FrameLayout.LayoutParams(d(30), d(30), Gravity.CENTER))
-        allApps.setOnClickListener { if (drawerOpen) closeDrawer() else openDrawer() }
-        allApps.setOnLongClickListener { openSettingsScreen(); true }
-        val ap = LinearLayout.LayoutParams(d(46), d(46))
-        ap.leftMargin = d(10); ap.rightMargin = d(10)
-        n.addView(allApps, ap)
-        for (i in 1 until NAV_SLOTS) slot(i)
+        for (i in 0 until NAV_SLOTS) slot(i)
         refreshNavSlots()
-        if (!prefs.getBoolean("dock", true)) for (s in navSlots) s.visibility = View.GONE
+        if (!prefs.getBoolean("dock", true)) for (sl in navSlots) sl.visibility = View.GONE
 
         n.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        icon(9, 60) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
-        icon(5, 60) { openSettings(Settings.ACTION_WIFI_SETTINGS) }
-        icon(1, 60) { if (setOpen) closeSettingsScreen() else openSettingsScreen() }
+        sep()
+        icon(19, 54) {
+            val nx = if (isNight) "Dia" else "Noite"
+            prefs.edit().putString("daynight", nx).apply()
+            applyDayNight()
+            toast("Modo " + nx.lowercase())
+        }
+        icon(9, 54) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
+        icon(5, 54) { openSettings(Settings.ACTION_WIFI_SETTINGS) }
+        sep()
+        icon(1, 54) { if (setOpen) closeSettingsScreen() else openSettingsScreen() }
         val clock = android.widget.TextClock(this)
         clock.format24Hour = "HH:mm"
         clock.format12Hour = "HH:mm"
