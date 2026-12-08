@@ -70,12 +70,14 @@ object Updater {
     /** Bloqueante. Com o Shizuku instala direto; sem ele, usa o instalador do Android (pede confirmação). */
     fun install(ctx: Context, f: File): String {
         if (ShellAccess.granted()) {
-            val out = ShellAccess.run("pm install -r -d '" + f.path + "' 2>&1")
+            val out = ShellAccess.run("pm install -r -d '" + f.path + "' 2>&1 && am start -n " + ctx.packageName + "/.MainActivity 2>&1")
             return if (out.contains("Success")) "Instalado. O painel reinicia" else "Não instalou: " + out.take(80)
         }
         return try {
             val pi = ctx.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            // Android 12+: quando o próprio painel já instalou a versão anterior, a atualização entra sem pedir confirmação
+            if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             val id = pi.createSession(params)
             val s = pi.openSession(id)
             f.inputStream().use { i ->

@@ -226,6 +226,7 @@ class MainActivity : Activity() {
         applyDayNight()
         applyBackground()
         applyCards()
+        ui.postDelayed({ autoUpdate() }, 30000)
         if (prefs.getString("bigstart", "Mapa + Hilux") == "Mapa grande") setExpanded(true)
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 11)
@@ -715,6 +716,50 @@ class MainActivity : Activity() {
                     .show()
             }
         }.start()
+    }
+
+    // ---------- atualização sozinha em segundo plano ----------
+    private var updBusy = false
+
+    private fun carMoving() = (lastLoc?.speed ?: 0f) * 3.6f > 5f
+
+    private fun autoUpdate() {
+        var next = 3L * 3600 * 1000
+        try {
+            if (prefs.getBoolean("autoupd", true) && !updBusy) {
+                if (carMoving()) next = 5L * 60 * 1000
+                else {
+                    updBusy = true
+                    Thread {
+                        try {
+                            val cur = Updater.current(this)
+                            val info = Updater.latest()
+                            if (info == null || info.tag <= cur) return@Thread
+                            val fails = prefs.getInt("updfail_" + info.tag, 0)
+                            if (fails >= 2) return@Thread
+                            if (!ShellAccess.granted() && !packageManager.canRequestPackageInstalls()) {
+                                ui.post {
+                                    if (!prefs.getBoolean("upd_perm_asked", false)) {
+                                        prefs.edit().putBoolean("upd_perm_asked", true).apply()
+                                        toast("Para atualizar sozinho, permita instalar apps do Painel (só uma vez)")
+                                        try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } catch (e: Exception) { }
+                                    }
+                                }
+                                return@Thread
+                            }
+                            val f = Updater.download(this, info.url)
+                            if (f == null) { prefs.edit().putInt("updfail_" + info.tag, fails + 1).apply(); return@Thread }
+                            if (carMoving()) return@Thread
+                            prefs.edit().putInt("updfail_" + info.tag, fails + 1).apply()
+                            ui.post { toast("Atualizando o painel para a versão 1." + info.tag + "…") }
+                            val msg = Updater.install(this, f)
+                            ui.post { toast(msg) }
+                        } catch (e: Exception) {
+                        } finally { updBusy = false }
+                    }.start()
+                }
+            }
+        } finally { ui.postDelayed({ autoUpdate() }, next) }
     }
 
     private fun doUpdate(info: Updater.Info) {
@@ -1949,6 +1994,7 @@ class MainActivity : Activity() {
                     nav("Corrigir horário agora") { fixTimeZone(true) }) },
                 SPage("Atualização") { listOf(
                     sec("Atualização do Painel"),
+                    tog("Atualizar sozinho", "autoupd", true),
                     nav("Versão instalada", ver),
                     nav("Atualizar versão", "GitHub") { closeSettingsScreen(); checkUpdate() }) },
                 SPage("Conexões") { listOf(
@@ -2203,6 +2249,7 @@ class MainActivity : Activity() {
             "Horário" to "",
             "Fuso horário" to "Define o fuso usado pelo relógio do Painel (Fortaleza, UTC-3). Se o relógio da multimídia estiver adiantado ou atrasado, toque para corrigir.",
             "Corrigir horário agora" to "Ajusta o fuso e a hora do Painel agora, sem esperar. Use quando o relógio aparecer errado depois de religar o carro.",
+            "Atualizar sozinho" to "O painel procura versão nova a cada 3 horas e instala sozinho, só com o carro parado. Precisa de internet.",
             "Versão instalada" to "Mostra qual versão do Painel está instalada nesta multimídia.",
             "Atualizar versão" to "Procura no GitHub uma versão mais nova do Painel, baixa e pede para instalar. Precisa de internet.",
             "Internet do celular" to "Liga a internet do iPhone para a multimídia (compartilhamento). É a rotina automática que o botão de Wi-Fi da tela inicial também usa.",
