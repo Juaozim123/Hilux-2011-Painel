@@ -749,54 +749,129 @@ class DiagActivity : Activity() {
         dprefs.edit().putString("painelcfg", cfg.toString()).apply()
     }
 
+    private val collapsed = HashSet<String>()
+
+    private fun iconOf(t: String): String {
+        val x = t.lowercase(Locale.US)
+        return when {
+            x.contains("chave") -> "🔑"
+            x.contains("farol") || x.contains("luz") -> "💡"
+            x.contains("pisca") -> "↔"
+            x.contains("freio de mão") -> "🅿"
+            x.contains("freio") -> "🛑"
+            x.contains("ré") -> "↩"
+            x.contains("porta") || x.contains("trava") -> "🚪"
+            x.contains("cinto") -> "🪢"
+            x.contains("buzina") -> "📣"
+            x.contains("ar-cond") || x.contains("temperatura") -> "❄"
+            x.contains("ventilador") -> "🌀"
+            x.contains("volante") -> "🎛"
+            x.contains("limpador") -> "🌧"
+            x.contains("bluetooth") -> "ᛒ"
+            x.contains("wi-fi") -> "📶"
+            x.contains("microfone") -> "🎤"
+            x.contains("volume") -> "🔊"
+            else -> "•"
+        }
+    }
+
+    private fun groupOf(t: String): String {
+        val x = t.lowercase(Locale.US)
+        return when {
+            x.contains("chave") || x.contains("farol") || x.contains("luz") || x.contains("pisca") -> "Chave e luzes"
+            x.contains("freio") || x.contains("ré") || x.contains("porta") || x.contains("cinto") || x.contains("trava") || x.contains("buzina") -> "Freios, portas e segurança"
+            x.contains("ar-cond") || x.contains("ventilador") || x.contains("temperatura") -> "Clima"
+            else -> "Volante e multimídia"
+        }
+    }
+
+    private var onTested: (Boolean) -> Unit = {}
+    private var startWizardBtn: Button? = null
+
     private fun refreshSummary() {
         val box = sumBox ?: return
         box.removeAllViews()
         val items = testable()
         val vs = items.map { verdict(it) }
         val tested = vs.count { it.second != GRAY }
+        onTested(tested > 0)
         if (tested == 0) {
             val t = TextView(this)
-            t.text = "Ainda sem testes.\n\nToque em  ▶ Passo a passo : o app mostra o que fazer no carro, com figura, e o resultado de cada função aparece aqui, com cor."
-            t.textSize = 16f
+            t.text = "Vamos testar o carro\n\nO app mostra cada ação, com figura. Você faz no carro e o resultado aparece aqui."
+            t.textSize = 20f
+            t.gravity = android.view.Gravity.CENTER
             t.setTextColor(Color.parseColor("#5C6B80"))
-            t.setPadding(dp(18), dp(24), dp(18), dp(8))
+            t.setPadding(dp(18), dp(40), dp(18), dp(20))
             box.addView(t)
+            val go = btn("▶  Começar", true)
+            go.textSize = 22f
+            go.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(76)).also { it.setMargins(dp(60), dp(8), dp(60), dp(8)) }
+            go.setOnClickListener { openWizard() }
+            box.addView(go)
             return
         }
+        // progresso
+        val prog = TextView(this)
+        prog.text = tested.toString() + " de " + items.size + " testados"
+        prog.textSize = 15f; prog.setTypeface(null, Typeface.BOLD)
+        prog.setTextColor(Color.parseColor("#1D2733"))
+        prog.setPadding(dp(4), dp(2), dp(4), dp(4))
+        box.addView(prog)
+        val pb = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        pb.max = items.size; pb.progress = tested
+        pb.progressDrawable.setColorFilter(Color.parseColor("#2F6FC0"), android.graphics.PorterDuff.Mode.SRC_IN)
+        box.addView(pb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).also { it.setMargins(dp(4), 0, dp(4), dp(6)) })
         val head = TextView(this)
-        head.text = "✔ " + vs.count { it.second == GREEN } + " chegam      ! " + vs.count { it.second == ORANGE } + " precisam de OBD ou fio      ✖ " + vs.count { it.second == RED } + " não chegam"
-        head.textSize = 14f
-        head.setTextColor(Color.parseColor("#1D2733"))
-        head.setPadding(dp(4), dp(2), dp(4), dp(8))
+        head.text = "●  " + vs.count { it.second == GREEN } + " chegam     ●  " + vs.count { it.second == ORANGE } + " precisam de OBD ou fio     ●  " + vs.count { it.second == RED } + " não chegam"
+        head.textSize = 13f
+        head.setTextColor(Color.parseColor("#5C6B80"))
+        val sp = android.text.SpannableString(head.text)
+        var pos = 0
+        for (c in listOf(GREEN, ORANGE, RED)) { pos = head.text.indexOf('●', pos); sp.setSpan(android.text.style.ForegroundColorSpan(c), pos, pos + 1, 0); pos++ }
+        head.text = sp
+        head.setPadding(dp(4), 0, dp(4), dp(8))
         box.addView(head)
-        for (chunk in items.indices.chunked(3)) {
-            val row = LinearLayout(this)
-            row.orientation = LinearLayout.HORIZONTAL
-            for (i in chunk) {
-                val st = items[i]; val v = vs[i]
-                val card = LinearLayout(this)
-                card.orientation = LinearLayout.VERTICAL
-                val g = pill(Color.WHITE, 14); g.setStroke(dp(2), v.second)
-                card.background = g
-                card.setPadding(dp(12), dp(8), dp(12), dp(8))
-                val t1 = TextView(this); t1.text = st.title; t1.textSize = 14f; t1.setTypeface(null, Typeface.BOLD); t1.setTextColor(Color.parseColor("#1D2733"))
-                val t2 = TextView(this); t2.text = v.first; t2.textSize = 13f; t2.setTextColor(v.second)
-                card.addView(t1); card.addView(t2)
-                if (v.third.isNotEmpty()) { val t3 = TextView(this); t3.text = v.third; t3.textSize = 11f; t3.setTextColor(GRAY); card.addView(t3) }
-                if (PainelCfg.has(this, st.title)) {
-                    val cb = android.widget.CheckBox(this)
-                    cb.text = "Usar no painel"; cb.textSize = 12f
-                    cb.isChecked = PainelCfg.enabled(this, st.title)
-                    cb.setOnCheckedChangeListener { _, on -> dprefs.edit().putBoolean("use_" + st.title, on).apply() }
-                    card.addView(cb)
+        val names = listOf("Chave e luzes", "Freios, portas e segurança", "Clima", "Volante e multimídia")
+        for (g in names) {
+            val idx = items.indices.filter { groupOf(items[it].title) == g }
+            if (idx.isEmpty()) continue
+            val open = !collapsed.contains(g)
+            val h = TextView(this)
+            h.text = (if (open) "▾  " else "▸  ") + g + "   (" + idx.count { vs[it].second != GRAY } + "/" + idx.size + ")"
+            h.textSize = 16f; h.setTypeface(null, Typeface.BOLD)
+            h.setTextColor(Color.parseColor("#1D2733"))
+            h.setPadding(dp(6), dp(12), dp(6), dp(8))
+            h.setOnClickListener { if (open) collapsed.add(g) else collapsed.remove(g); refreshSummary() }
+            box.addView(h)
+            if (!open) continue
+            for (chunk in idx.chunked(3)) {
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                for (i in chunk) {
+                    val st = items[i]; val v = vs[i]
+                    val card = LinearLayout(this)
+                    card.orientation = LinearLayout.VERTICAL
+                    val gd = pill(Color.WHITE, 16); gd.setStroke(dp(1), Color.parseColor("#D5DDE9"))
+                    card.background = gd
+                    card.setPadding(dp(14), dp(10), dp(14), dp(10))
+                    val t1 = TextView(this); t1.text = iconOf(st.title) + "  " + st.title; t1.textSize = 16f; t1.setTypeface(null, Typeface.BOLD); t1.setTextColor(Color.parseColor("#1D2733"))
+                    val t2 = TextView(this); t2.text = "●  " + v.first; t2.textSize = 14f; t2.setTextColor(v.second)
+                    card.addView(t1); card.addView(t2)
+                    if (v.third.isNotEmpty()) { val t3 = TextView(this); t3.text = v.third; t3.textSize = 12f; t3.setTextColor(GRAY); card.addView(t3) }
+                    if (PainelCfg.has(this, st.title)) {
+                        val cb = android.widget.CheckBox(this)
+                        cb.text = "Usar no painel"; cb.textSize = 13f
+                        cb.isChecked = PainelCfg.enabled(this, st.title)
+                        cb.setOnCheckedChangeListener { _, on -> dprefs.edit().putBoolean("use_" + st.title, on).apply() }
+                        card.addView(cb)
+                    }
+                    val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    lp.setMargins(dp(4), dp(4), dp(4), dp(4))
+                    row.addView(card, lp)
                 }
-                val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                lp.setMargins(dp(3), dp(3), dp(3), dp(3))
-                row.addView(card, lp)
+                for (k in chunk.size until 3) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                box.addView(row)
             }
-            for (k in chunk.size until 3) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-            box.addView(row)
         }
     }
 
@@ -965,13 +1040,13 @@ class DiagActivity : Activity() {
         val b = Button(this)
         b.text = t
         b.isAllCaps = false
-        b.textSize = 13f
+        b.textSize = 15f
         b.stateListAnimator = null
         b.setTextColor(if (primary) Color.WHITE else Color.parseColor("#1D2733"))
         b.background = pill(if (primary) Color.parseColor("#2F6FC0") else Color.parseColor("#E3E9F3"))
-        b.setPadding(dp(14), dp(6), dp(14), dp(6))
-        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40))
-        lp.setMargins(dp(3), dp(3), dp(3), dp(3))
+        b.setPadding(dp(18), dp(6), dp(18), dp(6))
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50))
+        lp.setMargins(dp(4), dp(4), dp(4), dp(4))
         b.layoutParams = lp
         return b
     }
@@ -1229,18 +1304,28 @@ class DiagActivity : Activity() {
         // principais sempre visíveis; o resto fica em abas para não virar uma fileira de botões
         val prim = LinearLayout(this)
         prim.orientation = LinearLayout.HORIZONTAL
-        prim.addView(bWiz); prim.addView(bStart); prim.addView(bExp)
+        val bTools = btn("Ferramentas ▾")
+        prim.addView(bWiz); prim.addView(bTools)
         root.addView(prim)
+        val toolsBox = LinearLayout(this)
+        toolsBox.orientation = LinearLayout.VERTICAL
+        toolsBox.visibility = View.GONE
         val tabRow = LinearLayout(this)
         tabRow.orientation = LinearLayout.HORIZONTAL
         val tabBtns = listOf("Testes", "Relatório", "Opções", "Marcar à mão").map { btn(it) }
         for (tb in tabBtns) tabRow.addView(tb)
-        root.addView(tabRow)
+        toolsBox.addView(tabRow)
         val panel = LinearLayout(this)
         panel.orientation = LinearLayout.HORIZONTAL
         val hsPanel = HorizontalScrollView(this)
         hsPanel.addView(panel)
-        root.addView(hsPanel)
+        toolsBox.addView(hsPanel)
+        root.addView(toolsBox)
+        bTools.setOnClickListener {
+            val on = toolsBox.visibility != View.VISIBLE
+            toolsBox.visibility = if (on) View.VISIBLE else View.GONE
+            bTools.text = if (on) "Ferramentas ▴" else "Ferramentas ▾"
+        }
 
         val body = LinearLayout(this)
         body.orientation = LinearLayout.HORIZONTAL
@@ -1275,8 +1360,8 @@ class DiagActivity : Activity() {
         body.addView(left, LinearLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.MATCH_PARENT))
         left.visibility = View.GONE
         val groups: List<List<Button>> = listOf(
-            listOf(bSum, bSpd, bGps, bCt, bCam, bSens, bRaw, bObd, bRep),
-            listOf(bShort, bSave, bCopy, bShare, bCfg, bHis, bClear),
+            listOf(bStart, bSum, bSpd, bGps, bCt, bCam, bSens, bRaw, bObd, bRep),
+            listOf(bExp, bShort, bSave, bCopy, bShare, bCfg, bHis, bClear),
             listOf(bFil, bLive, bRnd, bTrip, bRec, bDark, bSh, bApps),
             emptyList())
         fun pickTab(i: Int) {
@@ -1326,6 +1411,8 @@ class DiagActivity : Activity() {
         }
         bModeSum.setOnClickListener { showMode(0) }
         bModeLog.setOnClickListener { showMode(1) }
+        modeRow.visibility = View.GONE
+        onTested = { t -> modeRow.visibility = if (t) View.VISIBLE else View.GONE }
         root.addView(modeRow)
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         statsTv?.visibility = View.GONE
@@ -1347,13 +1434,19 @@ class DiagActivity : Activity() {
         bCfg.setOnClickListener { exportConfig() }
         bTrip.setOnClickListener { toggleTrip(bTrip) }
         bRep.setOnClickListener { openWizard(true) }
-        bDark.setOnClickListener {
-            val d = !dprefs.getBoolean("dark", false)
-            dprefs.edit().putBoolean("dark", d).apply()
-            bDark.text = "Tema: " + (if (d) "escuro" else "claro")
-            applyDark(frame, d)
+        fun themeDark(): Boolean {
+            val th = dprefs.getString("theme", "auto") ?: "auto"
+            val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            return th == "escuro" || (th == "auto" && (h >= 18 || h < 5))
         }
-        if (dprefs.getBoolean("dark", false)) { bDark.text = "Tema: escuro"; applyDark(frame, true) }
+        bDark.setOnClickListener {
+            val nx = when (dprefs.getString("theme", "auto")) { "auto" -> "claro"; "claro" -> "escuro"; else -> "auto" }
+            dprefs.edit().putString("theme", nx).apply()
+            bDark.text = "Tema: " + nx
+            applyDark(frame, themeDark())
+        }
+        bDark.text = "Tema: " + (dprefs.getString("theme", "auto") ?: "auto")
+        if (themeDark()) applyDark(frame, true)
         val lt = TextView(this)
         lt.textSize = 28f; lt.setTextColor(Color.WHITE); lt.setTypeface(null, Typeface.BOLD)
         lt.background = pill(Color.parseColor("#2F6FC0"), 24)
