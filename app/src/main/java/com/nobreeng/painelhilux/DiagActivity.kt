@@ -1294,6 +1294,7 @@ class DiagActivity : Activity() {
         val bSh = btn("Shizuku: ligar leitura do sistema")
         val bGps = btn("Testar GPS/velocidade")
         val bApps = btn("Apps de sistema")
+        val bOpt = btn("Otimizar a multimídia", true)
         val bSave = btn("Salvar relatório")
         val bCopy = btn("Copiar")
         val bShare = btn("Compartilhar")
@@ -1360,7 +1361,7 @@ class DiagActivity : Activity() {
         body.addView(left, LinearLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.MATCH_PARENT))
         left.visibility = View.GONE
         val groups: List<List<Button>> = listOf(
-            listOf(bStart, bSum, bSpd, bGps, bCt, bCam, bSens, bRaw, bObd, bRep),
+            listOf(bOpt, bStart, bSum, bSpd, bGps, bCt, bCam, bSens, bRaw, bObd, bRep),
             listOf(bExp, bShort, bSave, bCopy, bShare, bCfg, bHis, bClear),
             listOf(bFil, bLive, bRnd, bTrip, bRec, bDark, bSh, bApps),
             emptyList())
@@ -1483,6 +1484,7 @@ class DiagActivity : Activity() {
         bObd.setOnClickListener { obdTest() }
         bCam.setOnClickListener { toggleCamera() }
         bRaw.setOnClickListener { rawInput() }
+        bOpt.setOnClickListener { startActivity(Intent(this, OtimizarActivity::class.java)) }
         bApps.setOnClickListener {
             add("--- Apps de sistema ---")
             val names = packageManager.getInstalledApplications(0).filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0 }.map { it.packageName }.sorted()

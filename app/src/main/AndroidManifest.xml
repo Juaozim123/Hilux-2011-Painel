@@ -47,6 +47,19 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".OtimizarActivity"
+            android:exported="true"
+            android:icon="@drawable/ic_diag"
+            android:label="Otimizar Painel"
+            android:taskAffinity="com.nobreeng.painelhilux.otimizar"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".MusicListener"
             android:exported="true"

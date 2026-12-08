@@ -1,0 +1,255 @@
+package com.nobreeng.painelhilux
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.*
+
+/**
+ * Otimizar: lista os apps da multimídia, mostra quanta memória cada um usa e desativa (reversível)
+ * os que não fazem falta, usando o Shizuku. Nada é apagado: "Desfazer" reativa tudo.
+ */
+class OtimizarActivity : Activity() {
+    private class Item(val label: String, val pkg: String, val icon: android.graphics.drawable.Drawable?, val system: Boolean, var enabled: Boolean, var mb: Int, val tier: Int) {
+        var checked = false
+    }
+    // tier 0 protegido, 1 sugerido (seguro), 2 cuidado (sistema desconhecido), 3 app seu
+    private val ui = Handler(Looper.getMainLooper())
+    private val all = ArrayList<Item>()
+    private var view = ArrayList<Item>()
+    private var filter = 0
+    private lateinit var list: ListView
+    private lateinit var info: TextView
+    private lateinit var adapter: BaseAdapter
+    private val prefs by lazy { getSharedPreferences("otimizar", MODE_PRIVATE) }
+
+    private val protectedPfx = listOf("android", "com.android.systemui", "com.android.settings", "com.android.phone", "com.android.server", "com.android.providers", "com.android.bluetooth",
+        "com.android.inputmethod", "com.android.webview", "com.google.android.webview", "com.android.packageinstaller", "com.google.android.packageinstaller", "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller", "com.android.shell", "com.android.location", "com.android.wifi", "com.android.networkstack", "com.google.android.networkstack", "com.android.captiveportal",
+        "com.android.nfc", "com.android.certinstaller", "com.android.keychain", "com.android.externalstorage", "com.android.mtp", "com.android.documentsui", "com.android.vending",
+        "com.google.android.gms", "com.google.android.gsf", "com.google.android.ext", "com.google.android.permission", "com.android.cellbroadcast", "com.android.carrierconfig", "com.android.se",
+        "com.android.proxyhandler", "com.android.localtransport", "com.android.backupconfirm", "com.android.statementservice", "com.android.internal", "com.android.theme", "rikka.shizuku", "moe.shizuku",
+        "com.mediatek", "com.qualcomm", "com.unisoc", "com.spreadtrum", "com.sprd", "com.android.bluetoothmidiservice", "com.android.apps.tag", "com.google.android.apps.maps",
+        "com.android.stk", "com.android.emergency", "com.google.android.inputmethod", "com.android.gallery3d.nothing")
+    private val safePfx = listOf("com.android.email", "com.android.calendar", "com.android.gallery3d", "com.android.music", "com.android.soundrecorder", "com.android.calculator2",
+        "com.android.browser", "com.android.dreams", "com.android.egg", "com.android.printspooler", "com.android.bips", "com.android.wallpaper", "com.android.wallpaperbackup",
+        "com.android.traceur", "com.android.dynsystem", "com.android.hotwordenrollment", "com.android.bookmarkprovider", "com.android.protips", "com.android.managedprovisioning",
+        "com.android.simappdialog", "com.android.sharedstoragebackup", "com.android.deskclock", "com.android.quicksearchbox", "com.android.musicfx.nothing",
+        "com.google.android.youtube", "com.google.android.music", "com.google.android.videos", "com.google.android.gm", "com.google.android.talk", "com.google.android.googlequicksearchbox",
+        "com.google.android.feedback", "com.google.android.partnersetup", "com.google.android.syncadapters", "com.google.android.apps.photos", "com.google.android.apps.docs",
+        "com.google.android.apps.tachyon", "com.google.android.apps.magazines", "com.google.android.play.games", "com.google.android.calendar", "com.google.android.contacts.nothing")
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun pill(c: Int, r: Int = 14) = GradientDrawable().also { it.setColor(c); it.cornerRadius = dp(r).toFloat() }
+    private fun btn(t: String, primary: Boolean = false, f: () -> Unit): Button {
+        val b = Button(this); b.text = t; b.isAllCaps = false; b.textSize = 15f; b.stateListAnimator = null
+        b.setTextColor(if (primary) Color.WHITE else Color.parseColor("#1D2733"))
+        b.background = pill(if (primary) Color.parseColor("#2F6FC0") else Color.parseColor("#E3E9F3"))
+        b.setPadding(dp(18), dp(6), dp(18), dp(6))
+        b.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)).also { it.setMargins(dp(4), dp(4), dp(4), dp(4)) }
+        b.setOnClickListener { f() }
+        return b
+    }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.setBackgroundColor(Color.parseColor("#F4F7FC"))
+        root.setPadding(dp(16), dp(10), dp(16), dp(8))
+        val t = TextView(this); t.text = "Otimizar a multimídia"; t.textSize = 24f; t.setTypeface(null, Typeface.BOLD); t.setTextColor(Color.parseColor("#1D2733"))
+        root.addView(t)
+        info = TextView(this); info.textSize = 14f; info.setTextColor(Color.parseColor("#5C6B80")); info.setPadding(0, dp(2), 0, dp(6))
+        root.addView(info)
+        val row = LinearLayout(this)
+        row.addView(btn("Desativar marcados", true) { confirmDisable() })
+        row.addView(btn("Desfazer tudo") { undoAll() })
+        row.addView(btn("Limpar cache e memória") { cleanNow() })
+        row.addView(btn("Animações rápidas") { toggleAnim() })
+        val hs = HorizontalScrollView(this); hs.addView(row); root.addView(hs)
+        val fr = LinearLayout(this)
+        val names = listOf("Sugeridos", "Mais pesados", "Seus apps", "Desativados", "Todos")
+        for ((i, n) in names.withIndex()) fr.addView(btn(n) { filter = i; applyFilter() })
+        val hs2 = HorizontalScrollView(this); hs2.addView(fr); root.addView(hs2)
+        list = ListView(this)
+        list.divider = null
+        adapter = object : BaseAdapter() {
+            override fun getCount() = view.size
+            override fun getItem(p: Int) = view[p]
+            override fun getItemId(p: Int) = p.toLong()
+            override fun getView(p: Int, cv: View?, parent: ViewGroup?): View {
+                val it = view[p]
+                val r = LinearLayout(this@OtimizarActivity)
+                r.gravity = android.view.Gravity.CENTER_VERTICAL
+                r.background = pill(Color.WHITE, 14)
+                r.setPadding(dp(12), dp(8), dp(12), dp(8))
+                r.layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(68))
+                val cb = CheckBox(this@OtimizarActivity)
+                cb.isChecked = it.checked
+                cb.isEnabled = it.tier != 0 && it.enabled
+                cb.setOnCheckedChangeListener { _, v -> it.checked = v; updInfo() }
+                r.addView(cb)
+                val ic = ImageView(this@OtimizarActivity); ic.setImageDrawable(it.icon)
+                r.addView(ic, LinearLayout.LayoutParams(dp(40), dp(40)).also { l -> l.setMargins(dp(4), 0, dp(12), 0) })
+                val col = LinearLayout(this@OtimizarActivity); col.orientation = LinearLayout.VERTICAL
+                val a = TextView(this@OtimizarActivity); a.text = it.label; a.textSize = 17f; a.setTypeface(null, Typeface.BOLD); a.setTextColor(Color.parseColor("#1D2733")); a.setSingleLine()
+                val b2 = TextView(this@OtimizarActivity); b2.text = it.pkg; b2.textSize = 12f; b2.setTextColor(Color.parseColor("#8A97AA")); b2.setSingleLine()
+                col.addView(a); col.addView(b2)
+                r.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val tag = TextView(this@OtimizarActivity); tag.textSize = 14f; tag.gravity = android.view.Gravity.END
+                val (txt, c) = when {
+                    !it.enabled -> "desativado" to "#8A97AA"
+                    it.tier == 0 -> "protegido" to "#1F9D55"
+                    it.tier == 1 -> "seguro desativar" to "#2F6FC0"
+                    it.tier == 2 -> "cuidado" to "#E08A1E"
+                    else -> "seu app" to "#5C6B80"
+                }
+                tag.text = txt + (if (it.mb > 0) "\n" + it.mb + " MB" else ""); tag.setTextColor(Color.parseColor(c))
+                r.addView(tag)
+                val w = FrameLayout(this@OtimizarActivity); w.addView(r)
+                w.setPadding(0, dp(3), 0, dp(3))
+                w.layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(76))
+                return w
+            }
+        }
+        list.adapter = adapter
+        root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+        if (!ShellAccess.granted()) {
+            ShellAccess.ask()
+            info.text = "Ligue o app Shizuku e autorize o Painel para poder desativar apps. Enquanto isso você já vê a lista."
+        }
+        load()
+    }
+
+    override fun onResume() { super.onResume(); if (all.isNotEmpty()) load() }
+
+    private fun starts(p: String, l: List<String>) = l.any { p == it || p.startsWith("$it.") || p.startsWith(it) }
+
+    private fun load() {
+        Thread {
+            val pm = packageManager
+            val mem = HashMap<String, Int>()
+            if (ShellAccess.granted()) {
+                // memória por processo (KB) somada por app
+                ShellAccess.run("ps -A -o RSS,NAME").lines().drop(1).forEach { ln ->
+                    val p = ln.trim().split(Regex("\\s+"))
+                    if (p.size >= 2) { val kb = p[0].toIntOrNull() ?: return@forEach; val n = p[1].substringBefore(":"); mem[n] = (mem[n] ?: 0) + kb }
+                }
+            }
+            val items = ArrayList<Item>()
+            for (ai in pm.getInstalledApplications(0)) {
+                if (ai.packageName == packageName) continue
+                val sys = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                val pkg = ai.packageName
+                val low = pkg.lowercase()
+                val tier = when {
+                    starts(pkg, protectedPfx) || low.contains("launcher") || low.contains("systemui") -> 0
+                    starts(pkg, safePfx) -> 1
+                    sys -> 2
+                    else -> 3
+                }
+                val label = try { pm.getApplicationLabel(ai).toString() } catch (e: Exception) { pkg }
+                items.add(Item(label, pkg, try { pm.getApplicationIcon(ai) } catch (e: Exception) { null }, sys, ai.enabled, (mem[pkg] ?: 0) / 1024, tier))
+            }
+            ui.post {
+                all.clear(); all.addAll(items)
+                for (i in all) if (i.tier == 1 && i.enabled) i.checked = true
+                applyFilter()
+            }
+        }.start()
+    }
+
+    private fun applyFilter() {
+        view = ArrayList(when (filter) {
+            0 -> all.filter { it.tier == 1 && it.enabled }
+            1 -> all.filter { it.mb > 0 && it.enabled }.sortedByDescending { it.mb }
+            2 -> all.filter { it.tier == 3 }
+            3 -> all.filter { !it.enabled }
+            else -> all
+        }.let { if (filter == 1) it else it.sortedWith(compareByDescending<Item> { x -> x.mb }.thenBy { x -> x.label.lowercase() }) })
+        adapter.notifyDataSetChanged()
+        updInfo()
+    }
+
+    private fun updInfo() {
+        val sel = all.filter { it.checked && it.enabled && it.tier != 0 }
+        val off = all.count { !it.enabled }
+        if (ShellAccess.granted()) info.text = "${all.size} apps · ${sel.size} marcados (${sel.sumOf { it.mb }} MB em uso) · $off desativados. Nada é apagado: Desfazer tudo reativa."
+    }
+
+    private fun need(): Boolean {
+        if (ShellAccess.granted()) return true
+        ShellAccess.ask(); Toast.makeText(this, "Ligue o Shizuku e autorize o Painel", Toast.LENGTH_LONG).show(); return false
+    }
+
+    private fun confirmDisable() {
+        if (!need()) return
+        val sel = all.filter { it.checked && it.enabled && it.tier != 0 }
+        if (sel.isEmpty()) { Toast.makeText(this, "Nada marcado", Toast.LENGTH_SHORT).show(); return }
+        val risky = sel.count { it.tier == 2 }
+        AlertDialog.Builder(this).setTitle("Desativar " + sel.size + " apps?")
+            .setMessage("Eles somem do menu e param de rodar. Dá para reativar a qualquer momento em Desfazer tudo." + (if (risky > 0) "\n\nAtenção: $risky são do sistema e desconhecidos. Se algo da multimídia deixar de funcionar, toque em Desfazer tudo." else ""))
+            .setPositiveButton("Desativar") { _, _ -> disable(sel) }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun disable(sel: List<Item>) {
+        info.text = "Desativando…"
+        Thread {
+            val done = ArrayList<String>()
+            for (i in sel) {
+                ShellAccess.run("am force-stop " + i.pkg)
+                val o = ShellAccess.run("pm disable-user --user 0 " + i.pkg)
+                if (o.contains("disabled")) done.add(i.pkg)
+            }
+            val old = prefs.getStringSet("off", emptySet())!!.toMutableSet()
+            old.addAll(done)
+            prefs.edit().putStringSet("off", old).apply()
+            ui.post { Toast.makeText(this, done.size.toString() + " de " + sel.size + " desativados", Toast.LENGTH_LONG).show(); load() }
+        }.start()
+    }
+
+    private fun undoAll() {
+        if (!need()) return
+        val set = prefs.getStringSet("off", emptySet())!!.toSet()
+        val dis = all.filter { !it.enabled }.map { it.pkg }.toSet()
+        val todo = (set + dis).toList()
+        if (todo.isEmpty()) { Toast.makeText(this, "Nada para reativar", Toast.LENGTH_SHORT).show(); return }
+        AlertDialog.Builder(this).setTitle("Reativar " + todo.size + " apps?").setPositiveButton("Reativar") { _, _ ->
+            Thread {
+                for (p in todo) ShellAccess.run("pm enable " + p)
+                prefs.edit().remove("off").apply()
+                ui.post { Toast.makeText(this, "Reativados", Toast.LENGTH_SHORT).show(); load() }
+            }.start()
+        }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun cleanNow() {
+        if (!need()) return
+        info.text = "Limpando…"
+        Thread {
+            ShellAccess.run("pm trim-caches 999G")
+            ShellAccess.run("am kill-all")
+            ui.post { Toast.makeText(this, "Cache e apps em segundo plano limpos", Toast.LENGTH_LONG).show(); load() }
+        }.start()
+    }
+
+    private fun toggleAnim() {
+        if (!need()) return
+        val fast = prefs.getBoolean("fastanim", false)
+        val v = if (fast) "1.0" else "0.5"
+        Thread {
+            for (k in listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")) ShellAccess.run("settings put global $k $v")
+            prefs.edit().putBoolean("fastanim", !fast).apply()
+            ui.post { Toast.makeText(this, if (fast) "Animações normais" else "Animações 2x mais rápidas", Toast.LENGTH_SHORT).show() }
+        }.start()
+    }
+}
