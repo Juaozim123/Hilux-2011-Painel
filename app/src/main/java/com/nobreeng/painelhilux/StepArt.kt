@@ -136,6 +136,21 @@ class StepArt(ctx: Context) : View(ctx) {
                 c.drawPath(s, p); stroke(sw); c.drawPath(s, p)
                 stroke(sw, orange); c.drawArc(RectF(52f, 36f, 74f, 64f), -55f, 110f, false, p); c.drawArc(RectF(52f, 24f, 90f, 76f), -55f, 110f, false, p)
             }
+            15 -> { // bluetooth
+                stroke(sw + 1f)
+                val b = Path(); b.moveTo(34f, 34f); b.lineTo(66f, 66f); b.lineTo(50f, 82f); b.lineTo(50f, 18f); b.lineTo(66f, 34f); b.lineTo(34f, 66f)
+                c.drawPath(b, p)
+            }
+            16 -> { // wifi
+                stroke(sw + 1f)
+                c.drawArc(RectF(14f, 22f, 86f, 94f), 225f, 90f, false, p); c.drawArc(RectF(28f, 38f, 72f, 82f), 225f, 90f, false, p)
+                c.drawArc(RectF(40f, 54f, 60f, 74f), 225f, 90f, false, p)
+                fill(orange); c.drawCircle(50f, 76f, 4f, p)
+            }
+            17 -> { // microfone
+                stroke(sw); fill(soft); c.drawRoundRect(RectF(38f, 14f, 62f, 56f), 12f, 12f, p); stroke(sw); c.drawRoundRect(RectF(38f, 14f, 62f, 56f), 12f, 12f, p)
+                c.drawArc(RectF(28f, 34f, 72f, 72f), 0f, 180f, false, p); c.drawLine(50f, 72f, 50f, 86f, p); c.drawLine(38f, 86f, 62f, 86f, p)
+            }
             else -> { // ok
                 stroke(sw + 2f, Color.parseColor("#4DA85B")); c.drawCircle(50f, 50f, 34f, p)
                 c.drawLine(34f, 52f, 46f, 64f, p); c.drawLine(46f, 64f, 68f, 38f, p)

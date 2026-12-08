@@ -141,6 +141,7 @@ class DiagActivity : Activity() {
     private var noCount = 0
     private var wizResult: TextView? = null
     private var liveMode = false
+    private val adviceSet = LinkedHashSet<String>()
     private var liveTv: TextView? = null
     private val winKeys = ArrayList<String>()
     private var round = "ACC"
@@ -227,7 +228,8 @@ class DiagActivity : Activity() {
             val line = "[" + round + "] " + (if (ok) "✔ " else "✖ ") + mark + (if (ok) "  (" + winSig + " sinais: " + winSamples.joinToString(" | ") + ")" else "  (nenhum sinal; a multimídia pode não receber isso)")
             results.add(line)
             add("RESULTADO  " + line)
-            wizResult?.text = if (ok) "✔ Detectado: " + winSamples.firstOrNull() else "✖ Nenhum sinal desta ação"
+            if (!ok) adviceSet.add(advice(mark))
+            wizResult?.text = if (ok) "✔ Detectado: " + winSamples.firstOrNull() else "✖ Nenhum sinal desta ação. " + advice(mark)
             winId = 0
         }, 4000)
     }
@@ -245,6 +247,11 @@ class DiagActivity : Activity() {
                 if (a != b) sb.append("   <- muda com o motor")
                 sb.append("\n")
             }
+            sb.append("\n")
+        }
+        if (adviceSet.isNotEmpty()) {
+            sb.append("=== O QUE FAZER COM OS ✖ ===\n")
+            for (a in adviceSet) sb.append("• ").append(a).append("\n")
             sb.append("\n")
         }
         sb.append("=== REGISTRO COMPLETO ===\n")
@@ -503,14 +510,68 @@ class DiagActivity : Activity() {
         } catch (e: Exception) { add("erro ao exportar: " + e.message) }
     }
 
-    private fun stamp() = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
+    private fun advice(mark: String): String {
+        val m = mark.lowercase(Locale.US)
+        return when {
+            m.contains("farol") || m.contains("pisca") || m.contains("luz") -> "Luzes: o sinal vai pelo chicote do carro e não chega à multimídia. Solução: leitura OBD-II ou um fio de sinal ligado ao painel."
+            m.contains("ré") -> "Ré: o sinal costuma ir por fio dedicado. Confira o fio de ré ligado na multimídia."
+            m.contains("freio de mão") || m.contains("cinto") || m.contains("porta") -> "Freio de mão, cinto e porta: muitas multimídias só leem por fio dedicado. Veja o manual da GR5-360 ou use o OBD-II."
+            m.contains("volante") -> "Botões do volante: configure os fios KEY no menu de fábrica da multimídia."
+            m.contains("ar-cond") || m.contains("ventilador") || m.contains("temperatura") -> "Ar-condicionado: o carro não manda isso para a multimídia. Controle manual."
+            m.contains("velocidade") -> "Velocidade: use o GPS (já funciona no painel) ou o OBD-II."
+            m.contains("câmera") -> "Câmera: a ré é entrada de vídeo da placa, sem acesso do Android. A detecção de terreno precisaria de câmera Android ou externa."
+            else -> "Repita na rodada MOTOR ligado ou ligue a leitura do sistema (Shizuku)."
+        }
+    }
 
-    private fun exportReport() {
+    private fun saveHistory(): String {
         val txt = report() + "\n\n=== registro bruto do sistema ===\n" + seenLog.joinToString("\n")
         try {
             val d = File(filesDir, "historico"); d.mkdirs()
             File(d, "diag-" + stamp() + ".txt").writeText(txt)
         } catch (e: Exception) { }
+        return txt
+    }
+
+    private var trip = false
+    private val tripSave = object : Runnable {
+        override fun run() { if (!trip) return; saveHistory(); add("VIAGEM: histórico salvo"); handler.postDelayed(this, 300000) }
+    }
+    private fun toggleTrip(b: Button) {
+        trip = !trip
+        b.text = "Modo viagem: " + (if (trip) "sim" else "não")
+        if (trip) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (!running) bStart.performClick()
+            onlyChanges = true
+            if (gps == null) toggleGps()
+            add("VIAGEM: gravando. A tela fica acesa e o histórico é salvo a cada 5 minutos")
+            handler.postDelayed(tripSave, 300000)
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            handler.removeCallbacks(tripSave)
+            onlyChanges = false
+            saveHistory(); add("VIAGEM: encerrada e salva")
+        }
+        refreshLog()
+    }
+
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsOk = false
+    private var voiceOn = true
+    private fun say(t: String) {
+        if (!voiceOn) return
+        if (tts == null) {
+            tts = android.speech.tts.TextToSpeech(applicationContext) { st ->
+                if (st == android.speech.tts.TextToSpeech.SUCCESS) { tts?.language = Locale("pt", "BR"); ttsOk = true; tts?.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "d") }
+            }
+        } else if (ttsOk) tts?.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "d")
+    }
+
+    private fun stamp() = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
+
+    private fun exportReport() {
+        val txt = saveHistory()
         shareFile("diagnostico-hilux-" + stamp() + ".txt", "text/plain", txt)
     }
 
@@ -736,6 +797,9 @@ class DiagActivity : Activity() {
         Step("Limpador de para-brisa", 11, 0, listOf("Ligue o limpador." to "Limpador: LIGUEI", "Desligue o limpador." to "Limpador: DESLIGUEI")),
         Step("Buzina", 12, 0, listOf("Toque a buzina rapidamente." to "Buzina: APERTEI")),
         Step("Trava central", 13, 0, listOf("Trave as portas pelo botão da porta." to "Trava central: TRAVEI", "Destrave as portas." to "Trava central: DESTRAVEI")),
+        Step("Bluetooth", 15, 0, listOf("Ligue o Bluetooth pelos ajustes rápidos da multimídia." to "Bluetooth: LIGUEI", "Desligue o Bluetooth." to "Bluetooth: DESLIGUEI")),
+        Step("Wi-Fi", 16, 0, listOf("Ligue o Wi-Fi pelos ajustes rápidos." to "Wi-Fi: LIGUEI", "Desligue o Wi-Fi." to "Wi-Fi: DESLIGUEI")),
+        Step("Microfone", 17, 0, listOf("Silencie o microfone pelo botão do painel, se houver." to "Microfone: SILENCIEI", "Ative o microfone de novo." to "Microfone: ATIVEI"), "Se não houver botão, toque em Pular."),
         Step("Volume da multimídia", 14, 0, listOf("Aumente o volume pelo botão da multimídia." to "Volume: AUMENTEI", "Diminua o volume." to "Volume: DIMINUÍ"))
     ) }
 
@@ -807,7 +871,9 @@ class DiagActivity : Activity() {
                 startActivityForResult(i, 77)
             } catch (e: Exception) { add("Sem galeria para escolher foto") }
         }
-        bot.addView(back); bot.addView(skip); bot.addView(photo)
+        val vb = btn("Voz: sim")
+        vb.setOnClickListener { voiceOn = !voiceOn; vb.text = "Voz: " + (if (voiceOn) "sim" else "não"); if (!voiceOn) tts?.stop() else showStep() }
+        bot.addView(back); bot.addView(skip); bot.addView(photo); bot.addView(vb)
         bot.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         wizMain = btn("Já fiz isso", true)
         wizMain.textSize = 20f
@@ -853,6 +919,7 @@ class DiagActivity : Activity() {
         if (winId == 0) wizResult?.text = ""
         wizText.text = st.phases[wp].first
         wizTip.text = st.tip
+        say(st.title + ". " + st.phases[wp].first)
         wizMain.text = if (st.phases.size > 1 && wp == 0) "Já fiz isso" else if (st.phases.size > 1) "Desfiz" else "Já fiz isso"
     }
 
@@ -935,6 +1002,7 @@ class DiagActivity : Activity() {
         val bCt = btn("Acesso à câmera")
         val bHis = btn("Histórico")
         val bCfg = btn("Exportar config")
+        val bTrip = btn("Modo viagem: não")
         val bSh = btn("Shizuku: ligar leitura do sistema")
         val bGps = btn("Testar GPS/velocidade")
         val bApps = btn("Apps de sistema")
@@ -951,7 +1019,7 @@ class DiagActivity : Activity() {
         val bSens = btn("Sensores ao vivo")
         val bCam = btn("Câmeras (ré)")
         val bRaw = btn("Teclas cruas (10s)")
-        bar2.addView(bSpd); bar2.addView(bCt); bar2.addView(bHis); bar2.addView(bCfg); bar2.addView(bGps); bar2.addView(bSens); bar2.addView(bCam); bar2.addView(bRaw); bar2.addView(bApps); bar2.addView(bSave); bar2.addView(bCopy); bar2.addView(bShare)
+        bar2.addView(bTrip); bar2.addView(bSpd); bar2.addView(bCt); bar2.addView(bHis); bar2.addView(bCfg); bar2.addView(bGps); bar2.addView(bSens); bar2.addView(bCam); bar2.addView(bRaw); bar2.addView(bApps); bar2.addView(bSave); bar2.addView(bCopy); bar2.addView(bShare)
         val hs2 = HorizontalScrollView(this)
         hs2.addView(bar2)
         root.addView(hs2)
@@ -1014,6 +1082,7 @@ class DiagActivity : Activity() {
         bCt.setOnClickListener { cameraTest() }
         bHis.setOnClickListener { showHistory() }
         bCfg.setOnClickListener { exportConfig() }
+        bTrip.setOnClickListener { toggleTrip(bTrip) }
         val lt = TextView(this)
         lt.textSize = 28f; lt.setTextColor(Color.WHITE); lt.setTypeface(null, Typeface.BOLD)
         lt.background = pill(Color.parseColor("#2F6FC0"), 24)
@@ -1072,11 +1141,15 @@ class DiagActivity : Activity() {
         val f = IntentFilter()
         for (a in actions) f.addAction(a)
         try { registerReceiver(rx, f) } catch (e: Exception) { }
+        val oldB = dprefs.getString("build", null)
+        if (oldB != null && oldB != Build.DISPLAY) add("ATENÇÃO: o sistema da multimídia mudou desde o último diagnóstico (" + oldB + " → " + Build.DISPLAY + "). Refaça os testes: os sinais aprendidos podem ter mudado.")
+        dprefs.edit().putString("build", Build.DISPLAY).apply()
     }
 
     override fun onDestroy() {
         running = false
         handler.removeCallbacksAndMessages(null)
+        try { tts?.shutdown() } catch (e: Exception) { }
         try { unregisterReceiver(rx) } catch (e: Exception) { }
         try { contentResolver.unregisterContentObserver(obs) } catch (e: Exception) { }
         try { if (sensing) (getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(sl) } catch (e: Exception) { }
