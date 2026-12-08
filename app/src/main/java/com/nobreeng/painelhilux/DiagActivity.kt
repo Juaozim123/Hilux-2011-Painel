@@ -130,12 +130,62 @@ class DiagActivity : Activity() {
             l.contains("date") || l.contains("battery_level") || l.contains("heap")
     }
 
+    private val sigPrefixes = listOf("MUDOU", "SAIU", "EVENTO", "SISTEMA*", "BROADCAST", "AJUSTE-INSTANTE", "TECLA", "CÂMERA")
+    private var sigTotal = 0
+    private var winSig = 0
+    private val winSamples = ArrayList<String>()
+    private var winId = 0
+    private var onlyChanges = false
+    private val results = ArrayList<String>()
+    private var okCount = 0
+    private var noCount = 0
+    private var wizResult: TextView? = null
+    private var statsTv: TextView? = null
+
+    private fun isKey(l: String) = l.contains("▶▶▶") || l.contains("RESULTADO") || sigPrefixes.any { l.contains("  " + it) }
+
+    private fun refreshLog() {
+        val src = if (onlyChanges) lines.filter { isKey(it) } else lines.toList()
+        log.text = src.joinToString("\n")
+        statsTv?.text = "Sinais captados: " + sigTotal + "     Testes com sinal: " + okCount + "     Sem sinal: " + noCount
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
     private fun add(s: String) {
         lines.addLast(fmt.format(Date()) + "  " + s)
         while (lines.size > 600) lines.removeFirst()
-        log.text = lines.joinToString("\n")
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        if (sigPrefixes.any { s.startsWith(it) }) {
+            sigTotal++
+            if (winId > 0) {
+                winSig++
+                if (winSamples.size < 3) winSamples.add(s.take(70))
+                wizResult?.text = "Sinal detectado agora: " + s.take(80)
+            }
+        }
+        refreshLog()
     }
+
+    /** Abre uma janela de 4 s depois de cada ação marcada e diz se o carro mandou algum sinal. */
+    private fun startWindow(mark: String) {
+        winId++
+        val id = winId
+        winSig = 0
+        winSamples.clear()
+        wizResult?.text = "Escutando o carro por 4 segundos…"
+        handler.postDelayed({
+            if (id != winId) return@postDelayed
+            val ok = winSig > 0
+            if (ok) okCount++ else noCount++
+            val line = (if (ok) "✔ " else "✖ ") + mark + (if (ok) "  (" + winSig + " sinais: " + winSamples.joinToString(" | ") + ")" else "  (nenhum sinal; a multimídia pode não receber isso)")
+            results.add(line)
+            add("RESULTADO  " + line)
+            wizResult?.text = if (ok) "✔ Detectado: " + winSamples.firstOrNull() else "✖ Nenhum sinal desta ação"
+            winId = 0
+        }, 4000)
+    }
+
+    private fun resultTable(): String =
+        if (results.isEmpty()) "" else "=== RESULTADO POR TESTE ===\n" + results.joinToString("\n") + "\n\n=== REGISTRO COMPLETO ===\n"
 
     private fun snapshot(): Map<String, String> {
         val m = HashMap<String, String>()
@@ -342,7 +392,7 @@ class DiagActivity : Activity() {
         } catch (e: Exception) { add("GPS erro: " + e.message) }
     }
 
-    private fun report(): String = lines.joinToString("\n")
+    private fun report(): String = resultTable() + lines.joinToString("\n")
 
     private fun saveReport(): String {
         return try {
@@ -579,7 +629,9 @@ class DiagActivity : Activity() {
         wizTitle = TextView(this); wizTitle.textSize = 30f; wizTitle.setTextColor(Color.parseColor("#1D2733")); wizTitle.setTypeface(null, Typeface.BOLD)
         wizText = TextView(this); wizText.textSize = 22f; wizText.setTextColor(Color.parseColor("#2B3A4D")); wizText.setPadding(0, dp(12), 0, dp(10))
         wizTip = TextView(this); wizTip.textSize = 16f; wizTip.setTextColor(Color.parseColor("#5C6B80"))
-        txt.addView(wizTitle); txt.addView(wizText); txt.addView(wizTip)
+        val rv = TextView(this); rv.textSize = 18f; rv.setTextColor(Color.parseColor("#2F6FC0")); rv.setPadding(0, dp(14), 0, 0)
+        wizResult = rv
+        txt.addView(wizTitle); txt.addView(wizText); txt.addView(wizTip); txt.addView(rv)
         mid.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         w.addView(mid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -606,6 +658,7 @@ class DiagActivity : Activity() {
             if (wi >= steps.size) { exportReport(); return@setOnClickListener }
             val st = steps[wi]
             add("▶▶▶ AGORA: " + st.phases[wp].second)
+            startWindow(st.phases[wp].second)
             wp++
             if (wp >= st.phases.size) { wi++; wp = 0 }
             showStep()
@@ -638,6 +691,7 @@ class DiagActivity : Activity() {
             } catch (e: Exception) { wizPhoto.visibility = View.GONE }
         } else wizPhoto.visibility = View.GONE
         wizTitle.text = st.title
+        if (winId == 0) wizResult?.text = ""
         wizText.text = st.phases[wp].first
         wizTip.text = st.tip
         wizMain.text = if (st.phases.size > 1 && wp == 0) "Já fiz isso" else if (st.phases.size > 1) "Desfiz" else "Já fiz isso"
@@ -701,12 +755,21 @@ class DiagActivity : Activity() {
         status.text = "Toque em Passo a passo: o app mostra o que testar, com figura, e anota tudo sozinho."
         root.addView(status)
 
+        val st0 = TextView(this)
+        st0.textSize = 14f
+        st0.setTextColor(Color.parseColor("#1D2733"))
+        st0.background = pill(Color.WHITE, 14)
+        st0.setPadding(dp(16), dp(8), dp(16), dp(8))
+        statsTv = st0
+        st0.text = "Sinais captados: 0     Testes com sinal: 0     Sem sinal: 0"
+        root.addView(st0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(6); it.bottomMargin = dp(4) })
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bStart = btn("Iniciar")
         val bClear = btn("Limpar")
         val bSum = btn("Resumo do aparelho")
         val bWiz = btn("▶ Passo a passo", true)
+        val bFil = btn("Só mudanças: não")
         val bSh = btn("Shizuku: ligar leitura do sistema")
         val bGps = btn("Testar GPS/velocidade")
         val bApps = btn("Apps de sistema")
@@ -714,7 +777,7 @@ class DiagActivity : Activity() {
         val bCopy = btn("Copiar")
         val bShare = btn("Compartilhar")
         val bExp = btn("Exportar p/ Drive", true)
-        bar.addView(bWiz); bar.addView(bExp); bar.addView(bStart); bar.addView(bClear); bar.addView(bSum); bar.addView(bSh)
+        bar.addView(bWiz); bar.addView(bFil); bar.addView(bExp); bar.addView(bStart); bar.addView(bClear); bar.addView(bSum); bar.addView(bSh)
         val hs1 = HorizontalScrollView(this)
         hs1.addView(bar)
         root.addView(hs1)
@@ -780,6 +843,7 @@ class DiagActivity : Activity() {
         frame.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(frame)
         bWiz.setOnClickListener { openWizard() }
+        bFil.setOnClickListener { onlyChanges = !onlyChanges; bFil.text = "Só mudanças: " + (if (onlyChanges) "sim" else "não"); refreshLog() }
 
         bStart.setOnClickListener {
             if (!running) {
@@ -788,7 +852,7 @@ class DiagActivity : Activity() {
                 running = false; bStart.text = "Iniciar"; status.text = "Parado."
             }
         }
-        bClear.setOnClickListener { lines.clear(); log.text = "" }
+        bClear.setOnClickListener { lines.clear(); results.clear(); okCount = 0; noCount = 0; sigTotal = 0; refreshLog() }
         bSum.setOnClickListener { summary() }
         bSh.setOnClickListener {
             if (!ShellAccess.running()) add("Shizuku não está ligado. Abra o app Shizuku e inicie primeiro.")
