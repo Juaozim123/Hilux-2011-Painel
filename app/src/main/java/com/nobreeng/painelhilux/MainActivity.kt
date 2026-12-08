@@ -1313,6 +1313,7 @@ class MainActivity : Activity() {
                 if (r.withTraffic) {
                     if (r.delaySeconds >= 120) t += "  (+" + fmtMin(r.delaySeconds) + " de trânsito)" else t += "  trânsito livre"
                 } else t += if (r.approx) "  (linha reta: " + Route.err.toString().take(70) + ")" else "  (sem trânsito)"
+                if (r.meters > 300000) t += "  · longe? segure o botão do atalho para corrigir o endereço"
                 etaText.text = t
                 etaText.setTextColor(if (r.withTraffic && r.delaySeconds >= 300) Color.parseColor("#C62828") else TEXT)
             }

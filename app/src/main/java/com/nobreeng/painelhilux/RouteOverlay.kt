@@ -104,16 +104,27 @@ class RouteOverlay(
         pr.toPixels(GeoPoint(cLat, cLon), pt)
         path.moveTo(pt.x.toFloat(), pt.y.toFloat())
         val x0 = pt.x.toFloat(); val y0 = pt.y.toFloat()
+        // rota longa: desenha só o pedaço perto da tela (coordenadas gigantes quebram o desenho)
+        val lim = 2500f
+        var x1 = x0; var y1 = y0
+        var farCut = false
         var i = idx + 1
         while (i < pts.size) {
             pr.toPixels(GeoPoint(pts[i][0], pts[i][1]), pt)
-            path.lineTo(pt.x.toFloat(), pt.y.toFloat())
+            var px = pt.x.toFloat(); var py = pt.y.toFloat()
+            val dx = px - x0; val dy = py - y0
+            val dm = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            if (dm > lim) { px = x0 + dx / dm * lim; py = y0 + dy / dm * lim; farCut = true }
+            path.lineTo(px, py); x1 = px; y1 = py
+            if (farCut) break
             i += step
         }
-        val last = pts[pts.size - 1]
-        pr.toPixels(GeoPoint(last[0], last[1]), pt)
-        path.lineTo(pt.x.toFloat(), pt.y.toFloat())
-        val x1 = pt.x.toFloat(); val y1 = pt.y.toFloat()
+        if (!farCut) {
+            val last = pts[pts.size - 1]
+            pr.toPixels(GeoPoint(last[0], last[1]), pt)
+            val dx = pt.x - x0; val dy = pt.y - y0
+            if (Math.hypot(dx.toDouble(), dy.toDouble()) <= lim) { path.lineTo(pt.x.toFloat(), pt.y.toFloat()); x1 = pt.x.toFloat(); y1 = pt.y.toFloat() }
+        }
 
         val k = ((now - t0) / 700f).coerceIn(0f, 1f)
         val prog = 1f - (1f - k) * (1f - k)
@@ -148,8 +159,8 @@ class RouteOverlay(
             c.drawPath(path, flow)
         }
 
-        // pino do destino
-        if (k >= 1f) {
+        // pino do destino (só se o destino está perto o bastante para aparecer)
+        if (k >= 1f && !farCut) {
             val r = 9f * dp
             val px = x1; val py = y1 - 20f * dp
             val pin = Path()

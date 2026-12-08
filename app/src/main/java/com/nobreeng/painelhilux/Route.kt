@@ -94,16 +94,28 @@ object Route {
         val m = Regex("^\\s*(-?\\d+(\\.\\d+)?)\\s*,\\s*(-?\\d+(\\.\\d+)?)\\s*$").find(text)
         if (m != null) return doubleArrayOf(m.groupValues[1].toDouble(), m.groupValues[3].toDouble())
         val q = text.trim()
+        fun km(p: DoubleArray): Double {
+            val kx = 111.32 * Math.cos(Math.toRadians(nearLat))
+            return Math.hypot((p[1] - nearLon) * kx, (p[0] - nearLat) * 110.54)
+        }
+        var gcand: DoubleArray? = null
         try {
             if (android.location.Geocoder.isPresent()) {
                 val g = android.location.Geocoder(ctx, java.util.Locale("pt", "BR"))
                 @Suppress("DEPRECATION")
                 val l = g.getFromLocationName(q, 1, nearLat - 1.0, nearLon - 1.0, nearLat + 1.0, nearLon + 1.0)
                 if (l != null && l.isNotEmpty()) return doubleArrayOf(l[0].latitude, l[0].longitude)
+                // sem limite de área: escolhe o resultado mais perto do carro
+                @Suppress("DEPRECATION")
+                val l2 = g.getFromLocationName(q, 8)
+                gcand = l2?.map { doubleArrayOf(it.latitude, it.longitude) }?.minByOrNull { km(it) }
+                if (gcand != null && km(gcand) < 150) return gcand
             }
         } catch (e: Exception) { }
         nominatim(q, nearLat, nearLon, true)?.let { return it }
-        nominatim(q, nearLat, nearLon, false)?.let { return it }
+        photon(q, nearLat, nearLon)?.let { if (km(it) < 150) return it }
+        nominatim(q, nearLat, nearLon, false)?.let { if (km(it) < 150) return it }
+        gcand?.let { return it }
         photon(q, nearLat, nearLon)?.let { return it }
         // tenta de novo sem número/complemento: "Rua X, 123, apto 4" -> "Rua X"
         val simple = q.split(",").take(1).joinToString("").replace(Regex("\\d+"), "").trim()
