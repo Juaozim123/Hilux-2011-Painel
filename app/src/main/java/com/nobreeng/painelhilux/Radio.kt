@@ -65,9 +65,9 @@ class RadioScreen(ctx: Context, private val d: (Int) -> Int, private val onBack:
     private val prefs = ctx.getSharedPreferences("painel", Context.MODE_PRIVATE)
     private val ui = Handler(Looper.getMainLooper())
     private val list = LinearLayout(ctx)
+    private val favBox = LinearLayout(ctx)
     private val status = TextView(ctx)
     private val search = EditText(ctx)
-    private var showFav = true
 
     private fun bg(c: Int, r: Int): GradientDrawable {
         val g = GradientDrawable(); g.setColor(c); g.cornerRadius = d(r).toFloat(); return g
@@ -82,71 +82,100 @@ class RadioScreen(ctx: Context, private val d: (Int) -> Int, private val onBack:
         return v
     }
 
-    init {
-        setBackgroundColor(Color.parseColor("#F4F7FC"))
-        val col = LinearLayout(ctx)
-        col.orientation = LinearLayout.VERTICAL
-        col.setPadding(d(24), d(70), d(24), d(20))
+    private fun card(): LinearLayout {
+        val c = LinearLayout(context)
+        c.orientation = LinearLayout.VERTICAL
+        c.background = bg(Color.WHITE, 30)
+        c.elevation = d(6).toFloat()
+        c.setPadding(d(26), d(22), d(26), d(20))
+        return c
+    }
 
-        val top = LinearLayout(ctx)
+    init {
+        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#E6ECF8"), Color.parseColor("#EAF2EE")))
+        val ink = Color.parseColor("#1D2733")
+        val sub = Color.parseColor("#5C6B80")
+        val blue = Color.parseColor("#2F6FC0")
+
+        // cartão da esquerda: busca e resultados
+        val left = card()
+        val top = LinearLayout(context)
         top.gravity = Gravity.CENTER_VERTICAL
-        val back = tv("‹  Voltar", 26, Color.parseColor("#2F6FC0"))
+        val back = tv("‹ Início", 21, ink)
+        back.background = bg(Color.parseColor("#F3F6FB"), 22)
+        back.setPadding(d(20), d(9), d(20), d(9))
         back.setOnClickListener { onBack() }
         top.addView(back)
-        val title = tv("Rádio", 30, Color.parseColor("#1D2733"), true)
-        title.setPadding(d(30), 0, 0, 0)
+        val title = tv("Rádio", 32, ink, true)
+        title.setPadding(d(20), 0, 0, 0)
         top.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val stop = tv("■  Parar", 22, Color.WHITE)
-        stop.background = bg(Color.parseColor("#C0392B"), 18)
-        stop.setPadding(d(20), d(8), d(20), d(8))
+        val stop = tv("■  Parar", 20, Color.WHITE)
+        stop.background = bg(Color.parseColor("#C0392B"), 22)
+        stop.setPadding(d(20), d(9), d(20), d(9))
         stop.setOnClickListener { RadioPlayer.stop() }
         top.addView(stop)
-        col.addView(top)
+        left.addView(top)
 
-        status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, d(20).toFloat())
-        status.setTextColor(Color.parseColor("#5C6B80"))
-        status.setPadding(0, d(10), 0, d(10))
-        col.addView(status)
+        status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, d(28).toFloat())
+        status.setTextColor(ink)
+        status.setTypeface(null, android.graphics.Typeface.BOLD)
+        status.maxLines = 1
+        status.ellipsize = android.text.TextUtils.TruncateAt.END
+        status.setPadding(0, d(16), 0, d(12))
+        left.addView(status)
 
-        val row = LinearLayout(ctx)
+        val row = LinearLayout(context)
         row.gravity = Gravity.CENTER_VERTICAL
         search.hint = "Buscar emissora (ex.: Jovem Pan, Mix, Antena 1)"
         search.setSingleLine(true)
         search.imeOptions = EditorInfo.IME_ACTION_SEARCH
-        search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, d(22).toFloat())
-        search.setPadding(d(18), d(10), d(18), d(10))
-        search.background = bg(Color.WHITE, 16)
+        search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, d(21).toFloat())
+        search.setPadding(d(22), d(10), d(22), d(10))
+        search.background = bg(Color.parseColor("#F3F6FB"), 26)
         search.setOnEditorActionListener { _, _, _ -> doSearch(search.text.toString().trim()); true }
         row.addView(search, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val go = tv("Buscar", 22, Color.WHITE)
-        go.background = bg(Color.parseColor("#2F6FC0"), 16)
-        go.setPadding(d(22), d(11), d(22), d(11))
+        val go = tv("Buscar", 21, Color.WHITE, true)
+        go.background = bg(blue, 26)
+        go.setPadding(d(26), d(11), d(26), d(11))
         go.setOnClickListener { doSearch(search.text.toString().trim()) }
         val gp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         gp.leftMargin = d(10)
         row.addView(go, gp)
-        val fav = tv("★ Favoritas", 22, Color.parseColor("#1D2733"))
-        fav.background = bg(Color.parseColor("#E3E9F3"), 16)
-        fav.setPadding(d(18), d(11), d(18), d(11))
-        fav.setOnClickListener { showFavs() }
-        row.addView(fav, gp)
-        col.addView(row)
+        left.addView(row)
 
         list.orientation = LinearLayout.VERTICAL
-        val sv = ScrollView(ctx)
+        val sv = ScrollView(context)
+        sv.isVerticalScrollBarEnabled = false
         sv.addView(list)
-        val sp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        sp.topMargin = d(12)
-        col.addView(sv, sp)
-        addView(col, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        left.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.topMargin = d(12) })
+        val lp1 = LayoutParams(d(738), d(598))
+        lp1.leftMargin = d(25); lp1.topMargin = d(57)
+        addView(left, lp1)
+
+        // cartão da direita: emissoras salvas
+        val right = card()
+        right.addView(tv("Emissoras salvas", 26, ink, true))
+        favBox.orientation = LinearLayout.VERTICAL
+        val fv = ScrollView(context)
+        fv.isVerticalScrollBarEnabled = false
+        fv.addView(favBox)
+        right.addView(fv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.topMargin = d(14) })
+        val hint = tv("Toque para ouvir · toque na ☆ para salvar", 16, sub)
+        hint.gravity = Gravity.CENTER
+        hint.setPadding(0, d(10), 0, 0)
+        right.addView(hint)
+        val lp2 = LayoutParams(d(475), d(598))
+        lp2.leftMargin = d(781); lp2.topMargin = d(57)
+        addView(right, lp2)
+
         RadioPlayer.onChange = { ui.post { refreshStatus() } }
         refreshStatus()
     }
 
-    fun open() { showFavs() }
+    fun open() { renderFavs(); showStart() }
 
     private fun refreshStatus() {
-        status.text = if (RadioPlayer.current.isEmpty()) "Nada tocando" else (if (RadioPlayer.playing) "▶  Tocando: " else "") + RadioPlayer.current
+        status.text = if (RadioPlayer.current.isEmpty()) "Nada tocando" else (if (RadioPlayer.playing) "▶  " else "") + RadioPlayer.current
     }
 
     private fun favs(): MutableList<Station> {
@@ -175,57 +204,73 @@ class RadioScreen(ctx: Context, private val d: (Int) -> Int, private val onBack:
         prefs.edit().putString("radiolast", l.joinToString("\n") { it.name + "\t" + it.url }).apply()
     }
 
-    private fun showFavs() {
-        showFav = true
-        val f = favs()
-        if (f.isEmpty()) {
-            val c = cached()
-            if (c.isNotEmpty()) {
-                render(c, "Últimas emissoras buscadas, já salvas. Toque na ☆ para favoritar ou em Buscar para atualizar.")
-            } else {
-                render(f, "Nenhuma favorita ainda. Busque uma emissora e toque na ☆.")
-                doSearch("")
-            }
-        } else render(f, "")
+    private fun showStart() {
+        val c = cached()
+        if (c.isNotEmpty()) render(c, "Últimas emissoras buscadas, já salvas. Toque em Buscar para atualizar.")
+        else doSearch("")
     }
 
+    private fun stationRow(s: Station, star: Boolean, onStar: (TextView) -> Unit): View {
+        val r = LinearLayout(context)
+        r.gravity = Gravity.CENTER_VERTICAL
+        r.background = bg(Color.parseColor("#F3F6FB"), 18)
+        r.setPadding(d(20), d(12), d(10), d(12))
+        val n = tv(s.name, 22, Color.parseColor("#1D2733"))
+        n.maxLines = 1
+        n.ellipsize = android.text.TextUtils.TruncateAt.END
+        r.addView(n, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val st = tv(if (star) "★" else "☆", 32, Color.parseColor("#E0A21E"))
+        st.setPadding(d(16), 0, d(16), 0)
+        st.setOnClickListener { onStar(st) }
+        r.addView(st)
+        r.setOnClickListener { RadioPlayer.play(s.name, s.url) }
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.bottomMargin = d(8)
+        r.layoutParams = lp
+        return r
+    }
+
+    private fun renderFavs() {
+        favBox.removeAllViews()
+        val f = favs()
+        if (f.isEmpty()) {
+            val m = tv("Nenhuma emissora ainda. Busque e toque na ☆.", 19, Color.parseColor("#5C6B80"))
+            m.setPadding(d(4), d(6), d(4), d(6))
+            favBox.addView(m)
+        }
+        for (s in f) favBox.addView(stationRow(s, true) { _ ->
+            val x = favs(); x.removeAll { it.url == s.url }; saveFavs(x); renderFavs(); refreshList()
+        })
+    }
+
+    private var shown: List<Station> = emptyList()
+    private var shownMsg = ""
+
+    private fun refreshList() { render(shown, shownMsg) }
+
     private fun render(items: List<Station>, msg: String) {
+        shown = items; shownMsg = msg
         list.removeAllViews()
         if (msg.isNotEmpty()) {
-            val m = tv(msg, 20, Color.parseColor("#5C6B80"))
+            val m = tv(msg, 19, Color.parseColor("#5C6B80"))
             m.setPadding(d(6), d(10), d(6), d(10))
             list.addView(m)
         }
         val fv = favs()
         for (s in items) {
-            val r = LinearLayout(context)
-            r.gravity = Gravity.CENTER_VERTICAL
-            r.background = bg(Color.WHITE, 16)
-            r.setPadding(d(20), d(14), d(12), d(14))
-            val n = tv(s.name, 24, Color.parseColor("#1D2733"))
-            n.maxLines = 1
-            n.ellipsize = android.text.TextUtils.TruncateAt.END
-            r.addView(n, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val isFav = fv.any { it.url == s.url }
-            val star = tv(if (isFav) "★" else "☆", 34, Color.parseColor("#E0A21E"))
-            star.setPadding(d(20), 0, d(20), 0)
-            star.setOnClickListener {
+            list.addView(stationRow(s, isFav) { star ->
                 val f = favs()
                 val ex = f.firstOrNull { it.url == s.url }
                 if (ex != null) f.remove(ex) else f.add(s)
                 saveFavs(f)
-                (star as TextView).text = if (ex != null) "☆" else "★"
-            }
-            r.addView(star)
-            r.setOnClickListener { RadioPlayer.play(s.name, s.url) }
-            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            lp.bottomMargin = d(8)
-            list.addView(r, lp)
+                star.text = if (ex != null) "☆" else "★"
+                renderFavs()
+            })
         }
     }
 
     private fun doSearch(q: String) {
-        showFav = false
         status.text = "Buscando…"
         Thread {
             var res: List<Station>? = null

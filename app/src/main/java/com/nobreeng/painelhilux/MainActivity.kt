@@ -1407,47 +1407,50 @@ class MainActivity : Activity() {
 
     private fun buildDrawer() {
         drawer = FrameLayout(this)
-        drawer.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#D3DBEE"), Color.parseColor("#EEF1F7"))
-        )
+        drawer.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#E6ECF8"), Color.parseColor("#EAF2EE")))
         drawer.visibility = View.GONE
 
-        val back = text("‹ Início", 22, TEXT)
-        back.background = bg(Color.parseColor("#D9FFFFFF"), 22)
-        back.setPadding(d(22), d(8), d(22), d(8))
+        // cartão da esquerda: busca, abas e a grade de apps
+        val left = FrameLayout(this)
+        left.background = bg(Color.WHITE, 30)
+        left.elevation = d(6).toFloat()
+        drawer.addView(left, pv(76, 52, 697, 548))
+
+        val back = text("‹ Início", 21, TEXT)
+        back.background = bg(Color.parseColor("#F3F6FB"), 22)
+        back.setPadding(d(20), d(9), d(20), d(9))
         back.setOnClickListener { closeDrawer() }
-        drawer.addView(back, lp(WRAP, WRAP, d(40), d(40)))
+        left.addView(back, lp(WRAP, WRAP, d(22), d(20)))
 
         searchBox = EditText(this)
         searchBox.hint = "Buscar app"
         searchBox.setSingleLine(true)
         searchBox.setTextSize(TypedValue.COMPLEX_UNIT_PX, d(22).toFloat())
         searchBox.setTextColor(TEXT)
-        searchBox.setHintTextColor(SUB)
-        searchBox.background = bg(CARD, 22)
-        searchBox.setPadding(d(22), d(8), d(22), d(8))
+        searchBox.setHintTextColor(Color.parseColor("#8A96A8"))
+        searchBox.background = bg(Color.parseColor("#F3F6FB"), 24)
+        searchBox.setPadding(d(24), d(8), d(24), d(8))
         searchBox.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
         searchBox.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(e: android.text.Editable?) { refreshApps() }
             override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
         })
-        drawer.addView(searchBox, lp(d(520), d(52), d(190), d(38)))
+        left.addView(searchBox, lp(d(560), d(54), d(150), d(18)))
 
         val tabs = LinearLayout(this)
         tabs.orientation = LinearLayout.HORIZONTAL
+        tabs.setPadding(d(4), d(4), d(4), d(4))
+        tabs.background = bg(Color.parseColor("#EEF2F9"), 26)
         val names = arrayOf("Todos", "★ Favoritos", "Carro", "Ocultos")
         for (i in names.indices) {
             val t = text(names[i], 20, TEXT, true)
             t.gravity = Gravity.CENTER
             t.setOnClickListener { tab = i; refreshApps() }
-            val p = LinearLayout.LayoutParams(d(150), MATCH)
-            p.rightMargin = d(10)
-            tabs.addView(t, p)
+            tabs.addView(t, LinearLayout.LayoutParams(d(150), d(48)))
             tabViews.add(t)
         }
-        drawer.addView(tabs, lp(d(640), d(46), d(40), d(112)))
+        left.addView(tabs, lp(WRAP, WRAP, d(22), d(88)))
 
         val rv = RecyclerView(this)
         rv.layoutManager = GridLayoutManager(this, 5)
@@ -1458,13 +1461,14 @@ class MainActivity : Activity() {
             isFav = { favSet().contains(appKey(it)) }
         )
         rv.adapter = adapter
-        drawer.addView(rv, lp(d(840), d(490), d(30), d(176)))
+        left.addView(rv, lp(d(716), d(440), d(22), d(152)))
 
         val scroll = ScrollView(this)
-        scroll.background = bg(CARD, 26)
+        scroll.background = bg(Color.WHITE, 30)
+        scroll.elevation = d(6).toFloat()
         val panel = LinearLayout(this)
         panel.orientation = LinearLayout.VERTICAL
-        panel.setPadding(d(18), d(16), d(18), d(16))
+        panel.setPadding(d(24), d(20), d(24), d(16))
         scroll.addView(panel, ViewGroup.LayoutParams(MATCH, WRAP))
 
         fun quick(label: String, minus: () -> Unit, plus: () -> Unit) {
@@ -1485,8 +1489,8 @@ class MainActivity : Activity() {
 
         fun addRow(label: String, action: () -> Unit) {
             val r = text(label, 21, TEXT)
-            r.background = bg(Color.parseColor("#EEF2F9"), 16)
-            r.setPadding(d(16), d(11), d(16), d(11))
+            r.background = bg(Color.parseColor("#F3F6FB"), 16)
+            r.setPadding(d(18), d(11), d(16), d(11))
             r.setOnClickListener { action() }
             val p = LinearLayout.LayoutParams(MATCH, WRAP)
             p.topMargin = d(8)
@@ -1503,8 +1507,8 @@ class MainActivity : Activity() {
         addRow("Atualizar versão") { checkUpdate() }
         addRow("Corrigir horário") { fixTimeZone(true) }
         addRow("Testar alertas") { closeDrawer(); testAlerts() }
-        clipRound(scroll, 26)
-        drawer.addView(scroll, lp(d(340), d(540), d(900), d(130)))
+        clipRound(scroll, 30)
+        drawer.addView(scroll, pv(791, 52, 413, 548))
 
         root.addView(drawer, FrameLayout.LayoutParams(MATCH, MATCH))
         refreshApps()
@@ -1547,7 +1551,7 @@ class MainActivity : Activity() {
         adapter.update(list)
         for (i in tabViews.indices) {
             val on = i == tab
-            tabViews[i].background = bg(if (on) ACCENT else CARD, 20)
+            tabViews[i].background = bg(if (on) ACCENT else Color.TRANSPARENT, 22)
             tabViews[i].setTextColor(if (on) Color.WHITE else TEXT)
         }
     }
@@ -2098,28 +2102,33 @@ class MainActivity : Activity() {
 
     private fun buildSettingsScreen() {
         setScreen = FrameLayout(this)
-        setScreen.setBackgroundColor(Color.parseColor("#F6F8FC"))
+        setScreen.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#E6ECF8"), Color.parseColor("#EAF2EE")))
         setScreen.visibility = View.GONE
-        // coluna 1: categorias
+        // cartão 1: categorias
         railBox = LinearLayout(this)
         railBox.orientation = LinearLayout.VERTICAL
-        railBox.setBackgroundColor(Color.parseColor("#F1F4FA"))
-        railBox.setPadding(d(8), d(34), d(8), d(6))
-        setScreen.addView(railBox, lp(d(172), d(720), 0, 0))
-        // coluna 2: subpáginas
+        railBox.background = bg(Color.WHITE, 30)
+        railBox.elevation = d(6).toFloat()
+        railBox.setPadding(d(14), d(16), d(14), d(10))
+        setScreen.addView(railBox, pv(76, 52, 212, 548))
+        // cartão 2: subpáginas
         subBox = LinearLayout(this)
         subBox.orientation = LinearLayout.VERTICAL
-        subBox.setBackgroundColor(Color.parseColor("#EEF2F9"))
-        subBox.setPadding(d(8), d(34), d(8), d(6))
-        setScreen.addView(subBox, lp(d(166), d(720), d(172), 0))
-        // coluna 3: conteúdo
+        subBox.background = bg(Color.WHITE, 30)
+        subBox.elevation = d(6).toFloat()
+        subBox.setPadding(d(12), d(16), d(12), d(10))
+        setScreen.addView(subBox, pv(300, 52, 168, 548))
+        // cartão 3: conteúdo
         val sc = ScrollView(this)
         sc.isVerticalScrollBarEnabled = false
+        sc.background = bg(Color.WHITE, 30)
+        sc.elevation = d(6).toFloat()
+        clipRound(sc, 30)
         setBody = LinearLayout(this)
         setBody.orientation = LinearLayout.VERTICAL
-        setBody.setPadding(d(22), d(40), d(22), d(20))
+        setBody.setPadding(d(30), d(26), d(30), d(22))
         sc.addView(setBody, ViewGroup.LayoutParams(MATCH, WRAP))
-        setScreen.addView(sc, lp(d(942), d(720), d(338), 0))
+        setScreen.addView(sc, pv(480, 52, 724, 548))
         root.addView(setScreen, FrameLayout.LayoutParams(MATCH, MATCH))
         renderSettings()
     }
@@ -2135,16 +2144,18 @@ class MainActivity : Activity() {
             val it = LinearLayout(this)
             it.orientation = LinearLayout.HORIZONTAL
             it.gravity = Gravity.CENTER_VERTICAL
-            it.setPadding(d(14), 0, d(4), 0)
-            if (on) it.background = bg(Color.WHITE, 12)
+            it.setPadding(d(16), 0, d(6), 0)
+            val dark = on
+            if (on) it.background = bg(ACCENT, 20)
+            else if (icon == 0) it.background = bg(Color.parseColor("#F3F6FB"), 22)
             val ic = RailIcon(this, icon)
-            ic.tint = if (on) Color.parseColor("#1D2733") else Color.parseColor("#4A5568")
-            it.addView(ic, LinearLayout.LayoutParams(d(28), d(28)))
-            val t = text(label, 19, if (on) Color.parseColor("#1D2733") else Color.parseColor("#4A5568"))
+            ic.tint = if (dark) Color.WHITE else Color.parseColor("#4A5568")
+            it.addView(ic, LinearLayout.LayoutParams(d(24), d(24)))
+            val t = text(label, 19, if (dark) Color.WHITE else Color.parseColor("#4A5568"), dark)
             t.setPadding(d(14), 0, 0, 0)
             it.addView(t)
             it.setOnClickListener { click() }
-            railBox.addView(it, LinearLayout.LayoutParams(MATCH, d(66)))
+            railBox.addView(it, LinearLayout.LayoutParams(MATCH, d(56)).also { q -> q.bottomMargin = d(4) })
         }
         railItem(0, "Voltar", false) { closeSettingsScreen() }
         for (i in cats.indices) railItem(cats[i].icon, cats[i].name, i == sCat) { sCat = i; sPage = 0; renderSettings() }
@@ -2152,23 +2163,26 @@ class MainActivity : Activity() {
         subBox.removeAllViews()
         for (i in cat.pages.indices) {
             val on = i == sPage
-            val t = text(cat.pages[i].name, 20, if (on) Color.parseColor("#1D2733") else Color.parseColor("#6B7686"))
-            t.gravity = Gravity.CENTER
-            if (on) t.background = bg(Color.WHITE, 12)
+            val t = text(cat.pages[i].name, 20, if (on) ACCENT else Color.parseColor("#6B7686"), on)
+            t.gravity = Gravity.CENTER_VERTICAL
+            t.setPadding(d(16), 0, d(8), 0)
+            if (on) t.background = bg(Color.parseColor("#E8F0FC"), 18)
             t.setOnClickListener { sPage = i; renderSettings() }
-            subBox.addView(t, LinearLayout.LayoutParams(MATCH, d(66)))
+            subBox.addView(t, LinearLayout.LayoutParams(MATCH, d(54)).also { q -> q.bottomMargin = d(4) })
         }
 
         setBody.removeAllViews()
+        setBody.addView(text(cat.pages[sPage].name, 32, TEXT, true))
         for (r in cat.pages[sPage].rows()) {
             when (r.kind) {
                 0 -> {
-                    val t = text(r.title, 19, Color.parseColor("#5C6678"))
-                    val p = LinearLayout.LayoutParams(WRAP, WRAP)
-                    p.topMargin = d(12); p.bottomMargin = d(8); p.leftMargin = d(4)
-                    setBody.addView(t, p)
+                    val t = text(r.title.uppercase(), 15, Color.parseColor("#7B8798"), true)
+                    t.letterSpacing = 0.08f
+                    val q = LinearLayout.LayoutParams(WRAP, WRAP)
+                    q.topMargin = d(18); q.bottomMargin = d(10); q.leftMargin = d(4)
+                    setBody.addView(t, q)
                 }
-                else -> setBody.addView(settingRow(r), LinearLayout.LayoutParams(MATCH, d(64)).also { it.bottomMargin = d(8) })
+                else -> setBody.addView(settingRow(r), LinearLayout.LayoutParams(MATCH, d(66)).also { it.bottomMargin = d(9); if (setBody.childCount == 1) it.topMargin = d(14) })
             }
         }
     }
@@ -2273,7 +2287,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.background = bg(Color.WHITE, 12)
+        row.background = bg(Color.parseColor("#F3F6FB"), 18)
         row.setPadding(d(22), 0, d(18), 0)
         row.addView(text(r.title, 21, TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
         helpFor(r.title)?.let { ht ->
@@ -2324,7 +2338,7 @@ class MainActivity : Activity() {
                     val t = text(o, 19, if (on) Color.WHITE else TEXT)
                     t.gravity = Gravity.CENTER
                     t.setPadding(d(16), d(7), d(16), d(7))
-                    if (on) t.background = bg(Color.parseColor("#5F86C4"), 8)
+                    if (on) t.background = bg(ACCENT, 8)
                     t.setOnClickListener { prefs.edit().putString(key, o).apply(); renderSettings() }
                     box.addView(t)
                 }
