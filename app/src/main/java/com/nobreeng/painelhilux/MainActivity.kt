@@ -224,7 +224,7 @@ class MainActivity : Activity() {
         applyDayNight()
         applyBackground()
         applyCards()
-        ui.postDelayed({ autoUpdate() }, 30000)
+        ui.postDelayed(updRun, 30000)
         if (prefs.getString("bigstart", "Mapa + Hilux") == "Mapa grande") setExpanded(true)
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 11)
@@ -737,46 +737,55 @@ class MainActivity : Activity() {
 
     // ---------- atualização sozinha em segundo plano ----------
     private var updBusy = false
+    private val updRun = Runnable { autoUpdate() }
 
     private fun carMoving() = (lastLoc?.speed ?: 0f) * 3.6f > 5f
 
+    private fun updLog(t: String) {
+        val h = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+        prefs.edit().putString("updstat", h + " " + t).apply()
+    }
+
     private fun autoUpdate() {
-        var next = 3L * 3600 * 1000
+        var next = 20L * 60 * 1000
         try {
-            if (prefs.getBoolean("autoupd", true) && !updBusy) {
-                if (carMoving()) next = 5L * 60 * 1000
-                else {
-                    updBusy = true
-                    Thread {
-                        try {
-                            val cur = Updater.current(this)
-                            val info = Updater.latest()
-                            if (info == null || info.tag <= cur) return@Thread
-                            val fails = prefs.getInt("updfail_" + info.tag, 0)
-                            if (fails >= 2) return@Thread
-                            if (!ShellAccess.granted() && !packageManager.canRequestPackageInstalls()) {
-                                ui.post {
-                                    if (!prefs.getBoolean("upd_perm_asked", false)) {
-                                        prefs.edit().putBoolean("upd_perm_asked", true).apply()
-                                        toast("Para atualizar sozinho, permita instalar apps do Painel (só uma vez)")
-                                        try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } catch (e: Exception) { }
-                                    }
-                                }
-                                return@Thread
+            if (!prefs.getBoolean("autoupd", true)) { updLog("desligada"); return }
+            if (updBusy) return
+            if (carMoving()) { next = 3L * 60 * 1000; updLog("carro andando, espera parar"); return }
+            updBusy = true
+            Thread {
+                try {
+                    val cur = Updater.current(this)
+                    val info = Updater.latest()
+                    if (info == null) { updLog("sem internet / GitHub não respondeu"); return@Thread }
+                    if (info.tag <= cur) { updLog("em dia (1." + cur + ")"); return@Thread }
+                    val fails = prefs.getInt("updfail_" + info.tag, 0)
+                    if (fails >= 4) { updLog("1." + info.tag + " falhou 4 vezes: use Atualizar versão"); return@Thread }
+                    if (!ShellAccess.granted() && !packageManager.canRequestPackageInstalls()) {
+                        updLog("falta permitir 'Instalar apps desconhecidos'")
+                        ui.post {
+                            if (!prefs.getBoolean("upd_perm_asked", false)) {
+                                prefs.edit().putBoolean("upd_perm_asked", true).apply()
+                                toast("Para atualizar sozinho, permita instalar apps do Painel (só uma vez)")
+                                try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } catch (e: Exception) { }
                             }
-                            val f = Updater.download(this, info.url)
-                            if (f == null) { prefs.edit().putInt("updfail_" + info.tag, fails + 1).apply(); return@Thread }
-                            if (carMoving()) return@Thread
-                            prefs.edit().putInt("updfail_" + info.tag, fails + 1).apply()
-                            ui.post { toast("Atualizando o painel para a versão 1." + info.tag + "…") }
-                            val msg = Updater.install(this, f)
-                            ui.post { toast(msg) }
-                        } catch (e: Exception) {
-                        } finally { updBusy = false }
-                    }.start()
-                }
-            }
-        } finally { ui.postDelayed({ autoUpdate() }, next) }
+                        }
+                        return@Thread
+                    }
+                    updLog("baixando 1." + info.tag)
+                    val f = Updater.download(this, info.url)
+                    if (f == null) { prefs.edit().putInt("updfail_" + info.tag, fails + 1).apply(); updLog("falha ao baixar 1." + info.tag); return@Thread }
+                    if (carMoving()) { updLog("baixou, espera o carro parar"); next = 3L * 60 * 1000; return@Thread }
+                    ui.post { toast("Atualizando o painel para a versão 1." + info.tag + "…") }
+                    val msg = Updater.install(this, f)
+                    if (msg.startsWith("Não")) prefs.edit().putInt("updfail_" + info.tag, fails + 1).apply()
+                    updLog(msg)
+                    ui.post { toast(msg) }
+                } catch (e: Exception) {
+                    updLog("erro: " + (e.message ?: e.javaClass.simpleName).take(40))
+                } finally { updBusy = false }
+            }.start()
+        } finally { ui.removeCallbacks(updRun); ui.postDelayed(updRun, next) }
     }
 
     private fun doUpdate(info: Updater.Info) {
@@ -2032,6 +2041,7 @@ class MainActivity : Activity() {
                 SPage("Atualização") { listOf(
                     sec("Atualização do Painel"),
                     tog("Atualizar sozinho", "autoupd", true),
+                    nav("Estado da atualização", prefs.getString("updstat", "ainda não verificou") ?: "") { ui.removeCallbacks(updRun); ui.post(updRun); toast("Verificando agora…") },
                     nav("Versão instalada", ver),
                     nav("Atualizar versão", "GitHub") { closeSettingsScreen(); checkUpdate() }) },
                 SPage("Conexões") { listOf(
@@ -2287,7 +2297,8 @@ class MainActivity : Activity() {
             "Horário" to "",
             "Fuso horário" to "Define o fuso usado pelo relógio do Painel (Fortaleza, UTC-3). Se o relógio da multimídia estiver adiantado ou atrasado, toque para corrigir.",
             "Corrigir horário agora" to "Ajusta o fuso e a hora do Painel agora, sem esperar. Use quando o relógio aparecer errado depois de religar o carro.",
-            "Atualizar sozinho" to "O painel procura versão nova a cada 3 horas e instala sozinho, só com o carro parado. Precisa de internet.",
+            "Estado da atualização" to "Mostra o que a atualização automática fez por último. Tocar verifica agora."
+            , "Atualizar sozinho" to "O painel procura versão nova a cada 20 minutos e instala sozinho, só com o carro parado. Precisa de internet.",
             "Versão instalada" to "Mostra qual versão do Painel está instalada nesta multimídia.",
             "Atualizar versão" to "Procura no GitHub uma versão mais nova do Painel, baixa e pede para instalar. Precisa de internet.",
             "Internet do celular" to "Liga a internet do iPhone para a multimídia (compartilhamento). É a rotina automática que o botão de Wi-Fi da tela inicial também usa.",
