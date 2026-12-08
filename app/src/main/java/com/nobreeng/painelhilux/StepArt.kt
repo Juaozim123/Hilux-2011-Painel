@@ -151,6 +151,14 @@ class StepArt(ctx: Context) : View(ctx) {
                 stroke(sw); fill(soft); c.drawRoundRect(RectF(38f, 14f, 62f, 56f), 12f, 12f, p); stroke(sw); c.drawRoundRect(RectF(38f, 14f, 62f, 56f), 12f, 12f, p)
                 c.drawArc(RectF(28f, 34f, 72f, 72f), 0f, 180f, false, p); c.drawLine(50f, 72f, 50f, 86f, p); c.drawLine(38f, 86f, 62f, 86f, p)
             }
+            18 -> { // carro (lateral)
+                stroke(sw); fill(soft)
+                val b = Path(); b.moveTo(10f, 64f); b.lineTo(10f, 50f); b.lineTo(28f, 46f); b.lineTo(38f, 30f); b.lineTo(66f, 30f); b.lineTo(78f, 46f); b.lineTo(92f, 50f); b.lineTo(92f, 64f); b.close()
+                c.drawPath(b, p); stroke(sw); c.drawPath(b, p)
+                fill(Color.WHITE); c.drawCircle(30f, 66f, 9f, p); c.drawCircle(72f, 66f, 9f, p)
+                stroke(sw); c.drawCircle(30f, 66f, 9f, p); c.drawCircle(72f, 66f, 9f, p)
+                stroke(sw, orange); c.drawLine(44f, 36f, 44f, 46f, p); c.drawLine(58f, 36f, 58f, 46f, p)
+            }
             else -> { // ok
                 stroke(sw + 2f, Color.parseColor("#4DA85B")); c.drawCircle(50f, 50f, 34f, p)
                 c.drawLine(34f, 52f, 46f, 64f, p); c.drawLine(46f, 64f, 68f, 38f, p)

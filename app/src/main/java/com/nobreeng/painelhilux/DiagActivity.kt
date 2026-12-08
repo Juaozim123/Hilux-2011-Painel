@@ -471,7 +471,7 @@ class DiagActivity : Activity() {
         } catch (e: Exception) { add("GPS erro: " + e.message) }
     }
 
-    private fun report(): String = resultTable() + lines.joinToString("\n")
+    private fun report(): String = deviceInfo() + resultTable() + lines.joinToString("\n")
 
     private fun saveReport(): String {
         return try {
@@ -525,6 +525,7 @@ class DiagActivity : Activity() {
     }
 
     private fun saveHistory(): String {
+        dprefs.edit().putLong("last", System.currentTimeMillis()).apply()
         val txt = report() + "\n\n=== registro bruto do sistema ===\n" + seenLog.joinToString("\n")
         try {
             val d = File(filesDir, "historico"); d.mkdirs()
@@ -566,6 +567,29 @@ class DiagActivity : Activity() {
                 if (st == android.speech.tts.TextToSpeech.SUCCESS) { tts?.language = Locale("pt", "BR"); ttsOk = true; tts?.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "d") }
             }
         } else if (ttsOk) tts?.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "d")
+    }
+
+    private fun applyDark(v: View, on: Boolean) {
+        if (!on) { v.setLayerType(View.LAYER_TYPE_NONE, null); return }
+        val m = android.graphics.ColorMatrix(floatArrayOf(
+            0.574f, -1.43f, -0.144f, 0f, 255f,
+            -0.426f, -0.43f, -0.144f, 0f, 255f,
+            -0.426f, -1.43f, 0.856f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f))
+        val pt = android.graphics.Paint()
+        pt.colorFilter = android.graphics.ColorMatrixColorFilter(m)
+        v.setLayerType(View.LAYER_TYPE_HARDWARE, pt)
+    }
+
+    private fun deviceInfo(): String {
+        return try {
+            val bi = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val lv = bi?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val tp = (bi?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+            val vt = bi?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+            "=== APARELHO ===\n" + Build.MANUFACTURER + " " + Build.MODEL + " | Android " + Build.VERSION.RELEASE + " | " + Build.DISPLAY +
+                "\nBateria: " + lv + "%  ·  temperatura: " + String.format(Locale.US, "%.1f", tp) + " °C  ·  tensão: " + vt + " mV  ·  " + stamp() + "\n\n"
+        } catch (e: Exception) { "" }
     }
 
     private fun stamp() = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
@@ -777,6 +801,7 @@ class DiagActivity : Activity() {
     private class Step(val title: String, val art: Int, val param: Int, val phases: List<Pair<String, String>>, val tip: String = "")
 
     private val steps: List<Step> by lazy { listOf(
+        Step("Antes de começar", 18, 0, listOf("Estacione em local plano e seguro, com o freio de mão puxado. Deixe a multimídia carregada. Na primeira rodada o motor fica desligado (chave em ACC); depois troque para a rodada MOTOR e repita. Para cada passo: faça a ação, toque em Já fiz isso e depois desfaça." to ""), "Dica: o app lê cada instrução em voz alta. Toque em Voz para desligar."),
         Step("Gire a chave até ACC", 0, 0, listOf("Com o carro parado em local seguro, gire a chave até a posição ACC (primeiro estalo, motor desligado)." to "Chave: ACC"), "Se a multimídia já estiver ligada, está certo."),
         Step("Farol baixo", 1, 0, listOf("Gire a ponta da alavanca esquerda do volante para ligar o farol baixo." to "Farol baixo: LIGUEI", "Agora gire de volta e desligue o farol." to "Farol baixo: DESLIGUEI")),
         Step("Luz de posição", 1, 1, listOf("Gire a alavanca esquerda uma posição, só para as lanternas." to "Luz de posição/lanterna: LIGUEI", "Desligue de novo." to "Luz de posição/lanterna: DESLIGUEI")),
@@ -812,6 +837,7 @@ class DiagActivity : Activity() {
     private lateinit var wizPhoto: android.widget.ImageView
     private lateinit var wizMain: Button
     private lateinit var wizBar: android.widget.ProgressBar
+    private var cur: List<Step> = emptyList()
     private var wi = 0
     private var wp = 0
 
@@ -831,7 +857,7 @@ class DiagActivity : Activity() {
         top.addView(close)
         w.addView(top)
         wizBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        wizBar.max = steps.size
+        wizBar.max = cur.size
         w.addView(wizBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)))
 
         val mid = LinearLayout(this)
@@ -880,10 +906,12 @@ class DiagActivity : Activity() {
         wizMain.setPadding(dp(36), dp(8), dp(36), dp(8))
         wizMain.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(60))
         wizMain.setOnClickListener {
-            if (wi >= steps.size) { exportReport(); return@setOnClickListener }
-            val st = steps[wi]
-            add("▶▶▶ AGORA: " + st.phases[wp].second)
-            startWindow(st.phases[wp].second)
+            if (wi >= cur.size) { exportReport(); return@setOnClickListener }
+            val st = cur[wi]
+            if (st.phases[wp].second.isNotEmpty()) {
+                add("▶▶▶ AGORA: " + st.phases[wp].second)
+                startWindow(st.phases[wp].second)
+            }
             wp++
             if (wp >= st.phases.size) { wi++; wp = 0 }
             showStep()
@@ -894,9 +922,9 @@ class DiagActivity : Activity() {
     }
 
     private fun showStep() {
-        if (wi >= steps.size) {
+        if (wi >= cur.size) {
             wizCount.text = "Terminou"
-            wizBar.progress = steps.size
+            wizBar.progress = cur.size
             wizArt.kind = 99; wizArt.invalidate(); wizPhoto.visibility = View.GONE
             wizTitle.text = "Diagnóstico completo"
             wizText.text = "Toque em Exportar para salvar o relatório e mandar para o Drive. Depois é só me enviar."
@@ -904,8 +932,8 @@ class DiagActivity : Activity() {
             wizMain.text = "Exportar p/ Drive"
             return
         }
-        val st = steps[wi]
-        wizCount.text = "Passo " + (wi + 1) + " de " + steps.size + (if (st.phases.size > 1) "  ·  parte " + (wp + 1) + " de " + st.phases.size else "")
+        val st = cur[wi]
+        wizCount.text = "Passo " + (wi + 1) + " de " + cur.size + (if (st.phases.size > 1) "  ·  parte " + (wp + 1) + " de " + st.phases.size else "")
         wizBar.progress = wi
         wizArt.kind = st.art; wizArt.param = st.param; wizArt.invalidate()
         val f = photoFile(wi)
@@ -923,8 +951,10 @@ class DiagActivity : Activity() {
         wizMain.text = if (st.phases.size > 1 && wp == 0) "Já fiz isso" else if (st.phases.size > 1) "Desfiz" else "Já fiz isso"
     }
 
-    private fun openWizard() {
+    private fun openWizard(onlyFailed: Boolean = false) {
         if (!running) bStart.performClick()
+        cur = if (onlyFailed) steps.filter { st -> st.phases.any { ph -> resMap[ph.second]?.get(round) == false } } else steps
+        if (cur.isEmpty()) { add("Nenhum teste com ✖ nesta rodada para repetir"); return }
         wi = 0; wp = 0
         showStep()
         wiz?.visibility = View.VISIBLE
@@ -932,7 +962,7 @@ class DiagActivity : Activity() {
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
-        if (req == 77 && res == RESULT_OK && data?.data != null && wi < steps.size) {
+        if (req == 77 && res == RESULT_OK && data?.data != null && wi < cur.size) {
             try {
                 val bm = android.graphics.BitmapFactory.decodeStream(contentResolver.openInputStream(data.data!!), null,
                     android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })
@@ -1003,6 +1033,8 @@ class DiagActivity : Activity() {
         val bHis = btn("Histórico")
         val bCfg = btn("Exportar config")
         val bTrip = btn("Modo viagem: não")
+        val bRep = btn("Repetir só os ✖")
+        val bDark = btn("Tema: claro")
         val bSh = btn("Shizuku: ligar leitura do sistema")
         val bGps = btn("Testar GPS/velocidade")
         val bApps = btn("Apps de sistema")
@@ -1019,7 +1051,7 @@ class DiagActivity : Activity() {
         val bSens = btn("Sensores ao vivo")
         val bCam = btn("Câmeras (ré)")
         val bRaw = btn("Teclas cruas (10s)")
-        bar2.addView(bTrip); bar2.addView(bSpd); bar2.addView(bCt); bar2.addView(bHis); bar2.addView(bCfg); bar2.addView(bGps); bar2.addView(bSens); bar2.addView(bCam); bar2.addView(bRaw); bar2.addView(bApps); bar2.addView(bSave); bar2.addView(bCopy); bar2.addView(bShare)
+        bar2.addView(bRep); bar2.addView(bDark); bar2.addView(bTrip); bar2.addView(bSpd); bar2.addView(bCt); bar2.addView(bHis); bar2.addView(bCfg); bar2.addView(bGps); bar2.addView(bSens); bar2.addView(bCam); bar2.addView(bRaw); bar2.addView(bApps); bar2.addView(bSave); bar2.addView(bCopy); bar2.addView(bShare)
         val hs2 = HorizontalScrollView(this)
         hs2.addView(bar2)
         root.addView(hs2)
@@ -1083,6 +1115,14 @@ class DiagActivity : Activity() {
         bHis.setOnClickListener { showHistory() }
         bCfg.setOnClickListener { exportConfig() }
         bTrip.setOnClickListener { toggleTrip(bTrip) }
+        bRep.setOnClickListener { openWizard(true) }
+        bDark.setOnClickListener {
+            val d = !dprefs.getBoolean("dark", false)
+            dprefs.edit().putBoolean("dark", d).apply()
+            bDark.text = "Tema: " + (if (d) "escuro" else "claro")
+            applyDark(frame, d)
+        }
+        if (dprefs.getBoolean("dark", false)) { bDark.text = "Tema: escuro"; applyDark(frame, true) }
         val lt = TextView(this)
         lt.textSize = 28f; lt.setTextColor(Color.WHITE); lt.setTypeface(null, Typeface.BOLD)
         lt.background = pill(Color.parseColor("#2F6FC0"), 24)
@@ -1144,6 +1184,8 @@ class DiagActivity : Activity() {
         val oldB = dprefs.getString("build", null)
         if (oldB != null && oldB != Build.DISPLAY) add("ATENÇÃO: o sistema da multimídia mudou desde o último diagnóstico (" + oldB + " → " + Build.DISPLAY + "). Refaça os testes: os sinais aprendidos podem ter mudado.")
         dprefs.edit().putString("build", Build.DISPLAY).apply()
+        val last = dprefs.getLong("last", 0L)
+        if (last > 0 && System.currentTimeMillis() - last > 30L * 24 * 3600 * 1000) add("LEMBRETE: o último diagnóstico tem mais de 30 dias. Vale refazer os testes.")
     }
 
     override fun onDestroy() {

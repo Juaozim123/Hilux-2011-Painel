@@ -638,6 +638,10 @@ class MainActivity : Activity() {
 
     private fun showWelcomeIfNeeded() {
         if (isFinishing) return
+        try {
+            val ob = getSharedPreferences("diag", MODE_PRIVATE).getString("build", null)
+            if (ob != null && ob != android.os.Build.DISPLAY) toast("O sistema da multimídia mudou. Refaça o diagnóstico em Ajustes.")
+        } catch (e: Exception) { }
         val seen = prefs.getString("news_ver", null)
         if (!prefs.getBoolean("tour_done", false) && seen == null) { showTour(0); return }
         if (seen != NEWS_VER) showNews()
