@@ -36,6 +36,8 @@ class RouteOverlay(
     private var lastLat = 0.0
     private var lastLon = 0.0
     private var lastFull = 0L
+    /** distância (m) do carro até a rota; passa de ~70 quando ele sai do caminho */
+    @Volatile var offM = 0.0
 
     private fun p(w: Float, col: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = w * dp; color = col
@@ -88,6 +90,7 @@ class RouteOverlay(
         idx = best
         cLat = a[0] + (b[0] - a[0]) * t
         cLon = a[1] + (b[1] - a[1]) * t
+        offM = Math.sqrt(d2(l.latitude, l.longitude, cLat, cLon))
     }
 
     override fun draw(c: Canvas, mv: MapView, shadow: Boolean) {

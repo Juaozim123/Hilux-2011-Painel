@@ -169,6 +169,7 @@ class MainActivity : Activity() {
             syncHeadlamp()
             syncReverse()
             updateDate()
+            checkReroute()
             ui.postDelayed(this, 1500)
         }
     }
@@ -815,7 +816,7 @@ class MainActivity : Activity() {
         if (v) {
             place(mapCard, 25, 57, 870, 598)
             routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(478); it.requestLayout() }
-            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(420); it.requestLayout() }
+            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(540); it.requestLayout() }
             place(heroCard, 910, 57, 345, 240)
             place(truck, 914, 66, 337, 176)
             place(cpPanel, 910, 57, 345, 240)
@@ -823,7 +824,7 @@ class MainActivity : Activity() {
         } else {
             place(mapCard, 25, 57, 738, 598)
             routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(478); it.requestLayout() }
-            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(420); it.requestLayout() }
+            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(540); it.requestLayout() }
             place(heroCard, 781, 57, 475, 338)
             place(truck, 785, 84, 467, 250)
             place(cpPanel, 781, 57, 475, 338)
@@ -1207,7 +1208,7 @@ class MainActivity : Activity() {
         eta.addView(x)
         eta.visibility = View.GONE
         etaBar = eta
-        card.addView(eta, lp(WRAP, WRAP, d(100), d(420)))
+        card.addView(eta, lp(WRAP, WRAP, d(100), d(540)))
 
         card.setOnClickListener { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
         clipRound(card, 30)
@@ -1263,6 +1264,23 @@ class MainActivity : Activity() {
     private fun fmtMin(sec: Int): String {
         val m = (sec + 30) / 60
         return if (m < 60) "$m min" else (m / 60).toString() + " h " + (m % 60) + " min"
+    }
+
+    private var offCount = 0
+    private var lastReroute = 0L
+
+    // saiu do traço azul: recalcula a partir de onde o carro está
+    private fun checkReroute() {
+        val ov = routeOv ?: return
+        if (routeDest.isEmpty()) return
+        if (ov.offM > 70.0) offCount++ else offCount = 0
+        val now = SystemClock.elapsedRealtime()
+        if (offCount >= 3 && now - lastReroute > 20000) {
+            lastReroute = now
+            offCount = 0
+            etaText.text = routeName + " · recalculando…"
+            fetchRoute(false)
+        }
     }
 
     private fun fetchRoute(first: Boolean) {

@@ -159,7 +159,8 @@ class MapCardView(ctx: Context) : View(ctx) {
         }
         c.restore()
         // velocidade / estado do GPS
-        val label = if (gps) speed.toInt().toString() + " km/h" else "GPS sem sinal"
+        if (gps) return
+        val label = "GPS sem sinal"
         p.style = Paint.Style.FILL
         p.textSize = 24 * sx
         val tw = p.measureText(label)
