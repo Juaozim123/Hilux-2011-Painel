@@ -228,6 +228,20 @@ class MainActivity : Activity() {
         applyCards()
         ui.postDelayed(updRun, 30000)
         startPush()
+        // rota ativa continua salva: ao ligar o carro ela volta sozinha assim que o GPS pegar
+        val sd = prefs.getString("route_dest", "") ?: ""
+        if (sd.isNotEmpty()) {
+            val sn = prefs.getString("route_name", "Destino") ?: "Destino"
+            var tries = 0
+            val back = object : Runnable {
+                override fun run() {
+                    if (routeDest.isNotEmpty()) return
+                    if (lastLoc != null) showRoute(sn, sd)
+                    else if (++tries < 80) ui.postDelayed(this, 3000)
+                }
+            }
+            ui.postDelayed(back, 3000)
+        }
         if (prefs.getString("bigstart", "Mapa + Hilux") == "Mapa grande") setExpanded(true)
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 11)
@@ -1289,6 +1303,7 @@ class MainActivity : Activity() {
     private val hideRoutes = Runnable { routeBar?.visibility = View.GONE }
 
     private fun clearRoute() {
+        prefs.edit().remove("route_dest").remove("route_name").apply()
         routeDest = ""
         ui.removeCallbacks(routeTick)
         etaBar?.visibility = View.GONE
@@ -1299,6 +1314,7 @@ class MainActivity : Activity() {
     private fun showRoute(name: String, dest: String) {
         routeName = name
         routeDest = dest
+        prefs.edit().putString("route_dest", dest).putString("route_name", name).apply()
         etaBar?.visibility = View.VISIBLE
         etaText.text = "Calculando rota…"
         ui.removeCallbacks(routeTick)
