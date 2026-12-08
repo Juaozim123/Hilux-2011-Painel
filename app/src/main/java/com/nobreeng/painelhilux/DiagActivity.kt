@@ -140,6 +140,44 @@ class DiagActivity : Activity() {
     private var okCount = 0
     private var noCount = 0
     private var wizResult: TextView? = null
+    private var liveMode = false
+    private var liveTv: TextView? = null
+    private val winKeys = ArrayList<String>()
+    private var round = "ACC"
+    private val resMap = LinkedHashMap<String, LinkedHashMap<String, Boolean>>()
+    private var spdTest = false
+    private var spdMax = 0f
+    private var spdFix = 0
+    private var spdSig = 0
+    private val dprefs by lazy { getSharedPreferences("diag", MODE_PRIVATE) }
+    private val learned: org.json.JSONObject by lazy { try { org.json.JSONObject(dprefs.getString("learned", "{}") ?: "{}") } catch (e: Exception) { org.json.JSONObject() } }
+
+    private fun sigOf(s: String): String? = when {
+        s.startsWith("MUDOU  ") -> "MUDOU " + s.removePrefix("MUDOU  ").substringBefore(":  ").trim()
+        s.startsWith("EVENTO  ") -> "EVENTO " + s.removePrefix("EVENTO  ").substringBefore("  [").trim()
+        s.startsWith("TECLA  ") -> "TECLA " + s.removePrefix("TECLA  ").trim()
+        s.startsWith("AJUSTE-INSTANTE  ") -> "AJUSTE " + s.removePrefix("AJUSTE-INSTANTE  ").substringBefore("  =").trim()
+        else -> null
+    }
+
+    private fun showLive(m: String) {
+        val t = liveTv ?: return
+        t.text = "Detectado: " + m.substringBefore(":")
+        t.visibility = View.VISIBLE
+        handler.removeCallbacks(hideLive)
+        handler.postDelayed(hideLive, 3000)
+    }
+    private val hideLive = Runnable { liveTv?.visibility = View.GONE }
+
+    private fun learn(mark: String) {
+        if (mark.startsWith("Chave")) return
+        for (k in winKeys) {
+            val old = learned.optString(k, "")
+            if (old.isEmpty()) learned.put(k, mark)
+            else if (old != mark && old.substringBefore(":") != mark.substringBefore(":")) learned.put(k, "?")
+        }
+        dprefs.edit().putString("learned", learned.toString()).apply()
+    }
     private var statsTv: TextView? = null
 
     private fun isKey(l: String) = l.contains("▶▶▶") || l.contains("RESULTADO") || sigPrefixes.any { l.contains("  " + it) }
@@ -154,12 +192,19 @@ class DiagActivity : Activity() {
     private fun add(s: String) {
         lines.addLast(fmt.format(Date()) + "  " + s)
         while (lines.size > 600) lines.removeFirst()
+        if (spdTest && s.startsWith("MUDOU") && s.lowercase(Locale.US).let { it.contains("speed") || it.contains("vel") }) spdSig++
         if (sigPrefixes.any { s.startsWith(it) }) {
             sigTotal++
+            val sg = sigOf(s)
             if (winId > 0) {
                 winSig++
                 if (winSamples.size < 3) winSamples.add(s.take(70))
+                if (sg != null && winKeys.size < 4 && !winKeys.contains(sg)) winKeys.add(sg)
                 wizResult?.text = "Sinal detectado agora: " + s.take(80)
+            }
+            if (liveMode && sg != null) {
+                val m = learned.optString(sg, "")
+                if (m.isNotEmpty() && m != "?") showLive(m)
             }
         }
         refreshLog()
@@ -171,12 +216,15 @@ class DiagActivity : Activity() {
         val id = winId
         winSig = 0
         winSamples.clear()
+        winKeys.clear()
         wizResult?.text = "Escutando o carro por 4 segundos…"
         handler.postDelayed({
             if (id != winId) return@postDelayed
             val ok = winSig > 0
             if (ok) okCount++ else noCount++
-            val line = (if (ok) "✔ " else "✖ ") + mark + (if (ok) "  (" + winSig + " sinais: " + winSamples.joinToString(" | ") + ")" else "  (nenhum sinal; a multimídia pode não receber isso)")
+            if (ok) learn(mark)
+            resMap.getOrPut(mark) { LinkedHashMap() }[round] = ok
+            val line = "[" + round + "] " + (if (ok) "✔ " else "✖ ") + mark + (if (ok) "  (" + winSig + " sinais: " + winSamples.joinToString(" | ") + ")" else "  (nenhum sinal; a multimídia pode não receber isso)")
             results.add(line)
             add("RESULTADO  " + line)
             wizResult?.text = if (ok) "✔ Detectado: " + winSamples.firstOrNull() else "✖ Nenhum sinal desta ação"
@@ -184,8 +232,31 @@ class DiagActivity : Activity() {
         }, 4000)
     }
 
-    private fun resultTable(): String =
-        if (results.isEmpty()) "" else "=== RESULTADO POR TESTE ===\n" + results.joinToString("\n") + "\n\n=== REGISTRO COMPLETO ===\n"
+    private fun resultTable(): String {
+        if (results.isEmpty()) return ""
+        val sb = StringBuilder("=== RESULTADO POR TESTE ===\n")
+        sb.append(results.joinToString("\n")).append("\n\n")
+        val cmp = resMap.filter { it.value.size >= 2 }
+        if (cmp.isNotEmpty()) {
+            sb.append("=== COMPARAÇÃO ACC x MOTOR LIGADO ===\n")
+            for ((m, r) in cmp) {
+                val a = r["ACC"]; val b = r["MOTOR"]
+                sb.append(m).append(":  ACC ").append(if (a == true) "✔" else "✖").append("  |  MOTOR ").append(if (b == true) "✔" else "✖")
+                if (a != b) sb.append("   <- muda com o motor")
+                sb.append("\n")
+            }
+            sb.append("\n")
+        }
+        sb.append("=== REGISTRO COMPLETO ===\n")
+        return sb.toString()
+    }
+
+    private fun parseResults(t: String): Map<String, Boolean> {
+        val out = LinkedHashMap<String, Boolean>()
+        val re = Regex("^\\[(\\w+)\\] (✔|✖) (.*?)(  \\(|$)")
+        for (l in t.lines()) { val m = re.find(l.trim()) ?: continue; out[m.groupValues[1] + " " + m.groupValues[3]] = m.groupValues[2] == "✔" }
+        return out
+    }
 
     private fun snapshot(): Map<String, String> {
         val m = HashMap<String, String>()
@@ -380,6 +451,7 @@ class DiagActivity : Activity() {
         }
         val l = object : LocationListener {
             override fun onLocationChanged(loc: Location) {
+                if (spdTest) { spdFix++; if (loc.speed * 3.6f > spdMax) spdMax = loc.speed * 3.6f }
                 add("GPS  vel=" + String.format(Locale.US, "%.1f", loc.speed * 3.6f) + " km/h  prec=" + loc.accuracy.toInt() + "m  rumo=" + loc.bearing.toInt())
             }
             @Deprecated("x") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
@@ -402,22 +474,19 @@ class DiagActivity : Activity() {
         } catch (e: Exception) { "erro: " + e.message }
     }
 
-    /** Grava um .txt em Downloads (sem permissão extra) e abre o Google Drive para salvar. */
-    private fun exportReport() {
+    /** Grava o arquivo em Downloads (sem permissão extra) e abre o Google Drive para salvar. */
+    private fun shareFile(name: String, mime: String, txt: String) {
         try {
-            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", java.util.Locale.US).format(java.util.Date())
-            val name = "diagnostico-hilux-" + stamp + ".txt"
-            val txt = report() + "\n\n=== registro bruto do sistema ===\n" + seenLog.joinToString("\n")
             val v = android.content.ContentValues()
             v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
-            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
             v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/Painel Hilux")
             val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)
             if (uri == null) { add("Exportar: não consegui criar o arquivo"); return }
             contentResolver.openOutputStream(uri)?.use { it.write(txt.toByteArray(Charsets.UTF_8)) }
             add("Arquivo salvo em Downloads/Painel Hilux/" + name)
             val i = Intent(Intent.ACTION_SEND)
-            i.type = "text/plain"
+            i.type = mime
             i.putExtra(Intent.EXTRA_STREAM, uri)
             i.putExtra(Intent.EXTRA_SUBJECT, name)
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -429,9 +498,99 @@ class DiagActivity : Activity() {
                 add("Drive aberto: escolha a pasta 'launcher multimídia' e toque em Salvar")
             } else {
                 add("Google Drive não está instalado nesta multimídia: escolha outro destino")
-                startActivity(Intent.createChooser(i, "Enviar diagnóstico"))
+                startActivity(Intent.createChooser(i, "Enviar"))
             }
         } catch (e: Exception) { add("erro ao exportar: " + e.message) }
+    }
+
+    private fun stamp() = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
+
+    private fun exportReport() {
+        val txt = report() + "\n\n=== registro bruto do sistema ===\n" + seenLog.joinToString("\n")
+        try {
+            val d = File(filesDir, "historico"); d.mkdirs()
+            File(d, "diag-" + stamp() + ".txt").writeText(txt)
+        } catch (e: Exception) { }
+        shareFile("diagnostico-hilux-" + stamp() + ".txt", "text/plain", txt)
+    }
+
+    /** Arquivo de configuração com os sinais que funcionaram, para o painel final usar. */
+    private fun exportConfig() {
+        val o = org.json.JSONObject()
+        o.put("aparelho", Build.MANUFACTURER + " " + Build.MODEL + " Android " + Build.VERSION.RELEASE)
+        o.put("gerado", stamp())
+        o.put("sinais", learned)
+        val r = org.json.JSONObject()
+        for ((m, mm) in resMap) { val x = org.json.JSONObject(); for ((k, v) in mm) x.put(k, v); r.put(m, x) }
+        o.put("resultados", r)
+        shareFile("hilux-sinais-" + stamp() + ".json", "application/json", o.toString(2))
+    }
+
+    private fun showHistory() {
+        val fs = (File(filesDir, "historico").listFiles() ?: emptyArray()).sortedByDescending { it.name }
+        if (fs.isEmpty()) { add("Histórico vazio: exporte um diagnóstico primeiro"); return }
+        val names = fs.map { f ->
+            val r = parseResults(f.readText())
+            f.name.removePrefix("diag-").removeSuffix(".txt") + "  ·  " + r.values.count { it } + " ✔ / " + r.values.count { !it } + " ✖"
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle("Diagnósticos salvos").setItems(names) { _, i ->
+            val old = parseResults(fs[i].readText())
+            val cur = parseResults(resultTable())
+            val sb = StringBuilder()
+            for ((k, v) in old) {
+                val n = cur[k]
+                sb.append(if (v) "✔ " else "✖ ").append(k)
+                if (n != null && n != v) sb.append("   → agora ").append(if (n) "✔" else "✖").append(" (mudou)")
+                sb.append("\n")
+            }
+            if (cur.isEmpty()) sb.append("\n(Rode o passo a passo agora para comparar com este.)")
+            android.app.AlertDialog.Builder(this).setTitle(fs[i].name).setMessage(sb.toString()).setPositiveButton("Fechar", null).show()
+        }.setNegativeButton("Fechar", null).show()
+    }
+
+    private fun speedTest() {
+        if (spdTest) return
+        val had = gps != null
+        if (!had) toggleGps()
+        if (gps == null) { add("Teste de velocidade: ligue o GPS e aceite a permissão, depois toque de novo"); return }
+        spdTest = true; spdMax = 0f; spdFix = 0; spdSig = 0
+        add("▶▶▶ AGORA: Teste de velocidade (60 s): dirija em linha reta e em local seguro")
+        handler.postDelayed({
+            spdTest = false
+            val gpsOk = spdFix > 0
+            val line = "[" + round + "] " + (if (gpsOk && spdMax > 3f) "✔ " else "✖ ") + "Velocidade: GPS " + spdFix + " leituras, máx " + String.format(Locale.US, "%.0f", spdMax) +
+                " km/h; sinais de velocidade do carro: " + spdSig
+            results.add(line); add("RESULTADO  " + line)
+            if (gpsOk && spdMax > 3f) okCount++ else noCount++
+            if (!had) toggleGps()
+        }, 60000)
+    }
+
+    private fun cameraTest() {
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 3)
+            add("Câmera: aceite a permissão e toque de novo"); return
+        }
+        try {
+            val mgr = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val ids = mgr.cameraIdList
+            if (ids.isEmpty()) { add("CÂMERA TESTE: o Android não lista nenhuma câmera (a ré pode ser entrada de vídeo da placa, não câmera Android)") }
+            var opened = 0
+            for (id in ids) {
+                try {
+                    mgr.openCamera(id, object : android.hardware.camera2.CameraDevice.StateCallback() {
+                        override fun onOpened(c: android.hardware.camera2.CameraDevice) { opened++; add("CÂMERA TESTE id=" + id + " ABRIU: o app consegue acessar a imagem"); c.close() }
+                        override fun onDisconnected(c: android.hardware.camera2.CameraDevice) { c.close(); add("CÂMERA TESTE id=" + id + " desconectou") }
+                        override fun onError(c: android.hardware.camera2.CameraDevice, e: Int) { c.close(); add("CÂMERA TESTE id=" + id + " erro " + e + " (1=em uso, 2=muitas abertas, 3=bloqueada, 4=falha)") }
+                    }, handler)
+                } catch (e: Exception) { add("CÂMERA TESTE id=" + id + " exceção: " + e.message) }
+            }
+            handler.postDelayed({
+                val line = "[" + round + "] " + (if (opened > 0) "✔ " else "✖ ") + "Acesso à câmera: " + opened + " de " + ids.size + " abriram"
+                results.add(line); add("RESULTADO  " + line)
+                if (opened > 0) okCount++ else noCount++
+            }, 3000)
+        } catch (e: Exception) { add("Câmera erro: " + e.message) }
     }
 
     private fun summary() {
@@ -770,6 +929,12 @@ class DiagActivity : Activity() {
         val bSum = btn("Resumo do aparelho")
         val bWiz = btn("▶ Passo a passo", true)
         val bFil = btn("Só mudanças: não")
+        val bLive = btn("Ao vivo: não")
+        val bRnd = btn("Rodada: ACC")
+        val bSpd = btn("Teste de velocidade")
+        val bCt = btn("Acesso à câmera")
+        val bHis = btn("Histórico")
+        val bCfg = btn("Exportar config")
         val bSh = btn("Shizuku: ligar leitura do sistema")
         val bGps = btn("Testar GPS/velocidade")
         val bApps = btn("Apps de sistema")
@@ -777,7 +942,7 @@ class DiagActivity : Activity() {
         val bCopy = btn("Copiar")
         val bShare = btn("Compartilhar")
         val bExp = btn("Exportar p/ Drive", true)
-        bar.addView(bWiz); bar.addView(bFil); bar.addView(bExp); bar.addView(bStart); bar.addView(bClear); bar.addView(bSum); bar.addView(bSh)
+        bar.addView(bWiz); bar.addView(bFil); bar.addView(bLive); bar.addView(bRnd); bar.addView(bExp); bar.addView(bStart); bar.addView(bClear); bar.addView(bSum); bar.addView(bSh)
         val hs1 = HorizontalScrollView(this)
         hs1.addView(bar)
         root.addView(hs1)
@@ -786,7 +951,7 @@ class DiagActivity : Activity() {
         val bSens = btn("Sensores ao vivo")
         val bCam = btn("Câmeras (ré)")
         val bRaw = btn("Teclas cruas (10s)")
-        bar2.addView(bGps); bar2.addView(bSens); bar2.addView(bCam); bar2.addView(bRaw); bar2.addView(bApps); bar2.addView(bSave); bar2.addView(bCopy); bar2.addView(bShare)
+        bar2.addView(bSpd); bar2.addView(bCt); bar2.addView(bHis); bar2.addView(bCfg); bar2.addView(bGps); bar2.addView(bSens); bar2.addView(bCam); bar2.addView(bRaw); bar2.addView(bApps); bar2.addView(bSave); bar2.addView(bCopy); bar2.addView(bShare)
         val hs2 = HorizontalScrollView(this)
         hs2.addView(bar2)
         root.addView(hs2)
@@ -843,6 +1008,19 @@ class DiagActivity : Activity() {
         frame.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(frame)
         bWiz.setOnClickListener { openWizard() }
+        bLive.setOnClickListener { liveMode = !liveMode; bLive.text = "Ao vivo: " + (if (liveMode) "sim" else "não"); if (liveMode && !running) bStart.performClick() }
+        bRnd.setOnClickListener { round = if (round == "ACC") "MOTOR" else "ACC"; bRnd.text = "Rodada: " + round; add("Rodada trocada para " + (if (round == "ACC") "chave em ACC (motor desligado)" else "MOTOR LIGADO")) }
+        bSpd.setOnClickListener { speedTest() }
+        bCt.setOnClickListener { cameraTest() }
+        bHis.setOnClickListener { showHistory() }
+        bCfg.setOnClickListener { exportConfig() }
+        val lt = TextView(this)
+        lt.textSize = 28f; lt.setTextColor(Color.WHITE); lt.setTypeface(null, Typeface.BOLD)
+        lt.background = pill(Color.parseColor("#2F6FC0"), 24)
+        lt.setPadding(dp(34), dp(14), dp(34), dp(14))
+        lt.visibility = View.GONE
+        liveTv = lt
+        frame.addView(lt, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL).also { it.topMargin = dp(70) })
         bFil.setOnClickListener { onlyChanges = !onlyChanges; bFil.text = "Só mudanças: " + (if (onlyChanges) "sim" else "não"); refreshLog() }
 
         bStart.setOnClickListener {
