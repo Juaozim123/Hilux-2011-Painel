@@ -1901,11 +1901,24 @@ class MainActivity : Activity() {
     }
 
     // segurar a casinha: trocar de launcher ou reiniciar o painel se travar
+    private fun shizukuAction() {
+        val li = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+        if (li != null) { li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(li); return }
+        toast("Baixando o Shizuku…")
+        Thread {
+            val f = Updater.shizukuApk(this)
+            val msg = if (f == null) "Não consegui baixar o Shizuku" else Updater.install(this, f)
+            ui.post { toast(msg) }
+        }.start()
+    }
+
     private fun launcherMenu() {
         val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val others = packageManager.queryIntentActivities(q, 0).filter { it.activityInfo.packageName != packageName }
         val names = ArrayList<String>()
         for (o in others) names.add("Abrir: " + o.loadLabel(packageManager))
+        val shz = try { packageManager.getPackageInfo("moe.shizuku.privileged.api", 0); true } catch (e: Exception) { false }
+        names.add(if (shz) "Abrir o Shizuku" else "Instalar o Shizuku (necessário)")
         names.add("↻  Reiniciar o painel")
         names.add("Escolher launcher padrão (Android)")
         AlertDialog.Builder(this).setTitle("Painel Hilux")
@@ -1918,7 +1931,8 @@ class MainActivity : Activity() {
                                 .setClassName(a.packageName, a.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         } catch (e: Exception) { toast("Não consegui abrir esse launcher") }
                     }
-                    i == others.size -> {
+                    i == others.size -> shizukuAction()
+                    i == others.size + 1 -> {
                         toast("Reiniciando…")
                         ui.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
                     }
