@@ -111,7 +111,18 @@ class MainActivity : Activity() {
         freeUntil = 0L
         recenterBtn?.visibility = View.GONE
         val l = lastLoc ?: return
-        osm?.controller?.setCenter(org.osmdroid.util.GeoPoint(l.latitude, l.longitude))
+        centerCar(l)
+    }
+
+    // centro do mapa um pouco à frente do carro: o carro aparece mais embaixo e se vê mais do caminho
+    private fun centerCar(l: Location) {
+        val mv = osm ?: return
+        val mpp = 156543.03392 * Math.cos(Math.toRadians(l.latitude)) / Math.pow(2.0, mv.zoomLevelDouble)
+        val dist = (CAR_Y - 0.5) * mv.height * mpp
+        val h = Math.toRadians(mapHeading.toDouble())
+        val lat = l.latitude + dist * Math.cos(h) / 110540.0
+        val lon = l.longitude + dist * Math.sin(h) / (111320.0 * Math.cos(Math.toRadians(l.latitude)))
+        mv.controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
     }
     private var lastLoc: Location? = null
     private var alertStep = 0
@@ -162,7 +173,7 @@ class MainActivity : Activity() {
                 val kmh = l.speed * 3.6f
                 val z = if (kmh < 25) 18.0 else if (kmh < 55) 17.0 else if (kmh < 90) 16.0 else 15.0
                 if (!osmFixed || (z != mapZoom && Math.abs(kmh - zoomKmh) > 6)) { it.controller.setZoom(z); mapZoom = z; zoomKmh = kmh; osmFixed = true }
-                if (SystemClock.elapsedRealtime() >= freeUntil) it.controller.setCenter(org.osmdroid.util.GeoPoint(l.latitude, l.longitude))
+                if (SystemClock.elapsedRealtime() >= freeUntil) centerCar(l)
             }
         }
         override fun onProviderEnabled(provider: String) {}

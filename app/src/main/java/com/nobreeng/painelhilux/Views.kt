@@ -59,6 +59,9 @@ class BackdropView(ctx: Context) : View(ctx) {
     }
 }
 
+/** altura (fração de cima para baixo) onde o carro fica no mapa: mais abaixo mostra mais caminho à frente */
+const val CAR_Y = 0.68f
+
 /** Cartão do mapa: desenho simples. O toque abre o Google Maps. */
 class MapCardView(ctx: Context) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -121,6 +124,8 @@ class MapCardView(ctx: Context) : View(ctx) {
         p.color = Color.parseColor("#332F6FC0")
         c.drawCircle(340 * sx, 170 * sy, 26 * sx, p)
         } else {
+            c.save()
+            c.translate(0f, height * (CAR_Y - 0.5f))
             p.style = Paint.Style.FILL
             p.color = Color.parseColor("#332F6FC0")
             c.drawCircle(340 * sx, 170 * sy, 26 * sx, p)
@@ -158,6 +163,7 @@ class MapCardView(ctx: Context) : View(ctx) {
             c.drawPath(arrow, p)
         }
         c.restore()
+        if (overlay) c.restore()
         // velocidade / estado do GPS
         if (gps) return
         val label = "GPS sem sinal"
