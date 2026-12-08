@@ -183,11 +183,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        hideBars()
         window.statusBarColor = Color.TRANSPARENT
+        window.decorView.setOnSystemUiVisibilityChangeListener { v -> if (v and View.SYSTEM_UI_FLAG_FULLSCREEN == 0) ui.postDelayed({ hideBars() }, 1500) }
 
         Tls.install(applicationContext)
         val dm = resources.displayMetrics
@@ -247,8 +245,25 @@ class MainActivity : Activity() {
         } catch (e: Exception) { }
     }
 
+    // esconde a barra e o painel de notificações do Android: só aparece a barra do painel
+    private fun hideBars() {
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideBars()
+    }
+
     override fun onResume() {
         super.onResume()
+        hideBars()
         apps = AppUtils.listApps(this)
         adapter.update(apps)
         startGps()
@@ -1197,7 +1212,7 @@ class MainActivity : Activity() {
     private lateinit var etaText: TextView
     private var routeDest = ""
     private var routeName = ""
-    private val routeLines = ArrayList<org.osmdroid.views.overlay.Polyline>()
+    private var routeOv: RouteOverlay? = null
     private val routeTick = object : Runnable {
         override fun run() {
             if (routeDest.isNotEmpty()) { fetchRoute(false); ui.postDelayed(this, 150000) }
@@ -1222,8 +1237,8 @@ class MainActivity : Activity() {
         routeDest = ""
         ui.removeCallbacks(routeTick)
         etaBar?.visibility = View.GONE
-        osm?.let { mv -> for (l in routeLines) mv.overlays.remove(l); mv.invalidate() }
-        routeLines.clear()
+        osm?.let { mv -> routeOv?.let { mv.overlays.remove(it) }; mv.invalidate() }
+        routeOv = null
     }
 
     private fun showRoute(name: String, dest: String) {
@@ -1267,21 +1282,10 @@ class MainActivity : Activity() {
 
     private fun drawRoute(r: RouteInfo, me: Location) {
         val mv = osm ?: return
-        for (x in routeLines) mv.overlays.remove(x)
-        routeLines.clear()
-        fun line(from: Int, to: Int, col: Int, w: Float) {
-            val pl = org.osmdroid.views.overlay.Polyline(mv)
-            val pts = ArrayList<org.osmdroid.util.GeoPoint>()
-            for (i in from..minOf(to, r.points.size - 1)) pts.add(org.osmdroid.util.GeoPoint(r.points[i][0], r.points[i][1]))
-            pl.setPoints(pts)
-            pl.outlinePaint.color = col
-            pl.outlinePaint.strokeWidth = w
-            pl.outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
-            mv.overlays.add(0, pl)
-            routeLines.add(pl)
-        }
-        line(0, r.points.size - 1, Color.parseColor("#2F6FC0"), d(9).toFloat())
-        for (sg in r.segs) line(sg.from, sg.to, when (sg.level) { 3 -> Color.parseColor("#D93A3A"); 2 -> Color.parseColor("#F07B1C"); else -> Color.parseColor("#E8A317") }, d(9).toFloat())
+        routeOv?.let { mv.overlays.remove(it) }
+        val ov = RouteOverlay(r.points, r.segs, { lastLoc }, resources.displayMetrics.density)
+        mv.overlays.add(0, ov)
+        routeOv = ov
         mv.invalidate()
     }
 
@@ -1714,6 +1718,36 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    // segurar a casinha: trocar de launcher ou reiniciar o painel se travar
+    private fun launcherMenu() {
+        val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val others = packageManager.queryIntentActivities(q, 0).filter { it.activityInfo.packageName != packageName }
+        val names = ArrayList<String>()
+        for (o in others) names.add("Abrir: " + o.loadLabel(packageManager))
+        names.add("↻  Reiniciar o painel")
+        names.add("Escolher launcher padrão (Android)")
+        AlertDialog.Builder(this).setTitle("Painel Hilux")
+            .setItems(names.toTypedArray()) { _, i ->
+                when {
+                    i < others.size -> {
+                        val a = others[i].activityInfo
+                        try {
+                            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                                .setClassName(a.packageName, a.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (e: Exception) { toast("Não consegui abrir esse launcher") }
+                    }
+                    i == others.size -> {
+                        toast("Reiniciando…")
+                        ui.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
+                    }
+                    else -> {
+                        try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        catch (e: Exception) { try { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e2: Exception) { toast("Abra Configurações > Apps") } }
+                    }
+                }
+            }.setNegativeButton("Fechar", null).show()
+    }
+
     private fun goHome() {
         closeRadio()
         closeSettingsScreen()
@@ -1750,12 +1784,13 @@ class MainActivity : Activity() {
         n.setPadding(d(18), 0, d(18), 0)
         navBar = n
 
-        fun icon(kind: Int, w: Int, act: () -> Unit): RailIcon {
+        fun icon(kind: Int, w: Int, lng: (() -> Unit)? = null, act: () -> Unit): RailIcon {
             val ic = RailIcon(this, kind)
             ic.tint = NAVGREY
             val box = FrameLayout(this)
             box.addView(ic, FrameLayout.LayoutParams(d(28), d(28), Gravity.CENTER))
             box.setOnClickListener { act() }
+            if (lng != null) box.setOnLongClickListener { lng(); true }
             n.addView(box, LinearLayout.LayoutParams(d(w), MATCH))
             return ic
         }
@@ -1773,7 +1808,7 @@ class MainActivity : Activity() {
 
         icon(8, 60) { setNavHidden(true) }
         icon(0, 56) { if (radioOpen) closeRadio() else if (setOpen) closeSettingsScreen() else if (drawerOpen) closeDrawer() }
-        icon(10, 60) { goHome() }
+        icon(10, 60, { launcherMenu() }) { goHome() }
         icon(12, 60) { if (drawerOpen) closeDrawer() else openDrawer() }
         sep()
         // volume − 18 +
