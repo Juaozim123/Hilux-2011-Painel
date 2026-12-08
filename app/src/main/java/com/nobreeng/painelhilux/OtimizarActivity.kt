@@ -73,6 +73,16 @@ class OtimizarActivity : Activity() {
         row.addView(btn("Desativar marcados", true) { confirmDisable() })
         row.addView(btn("Desfazer tudo") { undoAll() })
         row.addView(btn("Limpar cache e memória") { cleanNow() })
+        row.addView(btn("Otimização profunda", true) { deep() })
+        row.addView(btn("Memória automática: " + (if (prefs.getBoolean("memguard", false)) "sim" else "não")) { }.also { bb ->
+            bb.setOnClickListener {
+                val n = !prefs.getBoolean("memguard", false)
+                getSharedPreferences("painel", MODE_PRIVATE).edit().putBoolean("memguard", n).apply()
+                prefs.edit().putBoolean("memguard", n).apply()
+                bb.text = "Memória automática: " + (if (n) "sim" else "não")
+                Toast.makeText(this, if (n) "Quando a memória livre cair, o painel fecha o que está escondido" else "Desligado", Toast.LENGTH_LONG).show()
+            }
+        })
         row.addView(btn("Animações rápidas") { toggleAnim() })
         val hs = HorizontalScrollView(this); hs.addView(row); root.addView(hs)
         val fr = LinearLayout(this)
@@ -180,10 +190,18 @@ class OtimizarActivity : Activity() {
         updInfo()
     }
 
+    private fun ram(): String {
+        return try {
+            val m = java.io.File("/proc/meminfo").readLines().associate { it.substringBefore(":") to (it.substringAfter(":").trim().split(" ")[0].toLongOrNull() ?: 0L) }
+            val tot = (m["MemTotal"] ?: 0) / 1024; val av = (m["MemAvailable"] ?: 0) / 1024
+            "Memória livre: $av de $tot MB (" + (if (tot > 0) av * 100 / tot else 0) + "%)"
+        } catch (e: Exception) { "" }
+    }
+
     private fun updInfo() {
         val sel = all.filter { it.checked && it.enabled && it.tier != 0 }
         val off = all.count { !it.enabled }
-        if (ShellAccess.granted()) info.text = "${all.size} apps · ${sel.size} marcados (${sel.sumOf { it.mb }} MB em uso) · $off desativados. Nada é apagado: Desfazer tudo reativa."
+        if (ShellAccess.granted()) info.text = ram() + " · ${all.size} apps · ${sel.size} marcados (${sel.sumOf { it.mb }} MB em uso) · $off desativados. Nada é apagado: Desfazer tudo reativa."
     }
 
     private fun need(): Boolean {
@@ -240,6 +258,75 @@ class OtimizarActivity : Activity() {
             ShellAccess.run("am kill-all")
             ui.post { Toast.makeText(this, "Cache e apps em segundo plano limpos", Toast.LENGTH_LONG).show(); load() }
         }.start()
+    }
+
+    private class Tw(val name: String, val note: String, var on: Boolean, val apply: () -> Unit, val undo: () -> Unit)
+
+    private fun g(k: String) = ShellAccess.run("settings get global $k").trim()
+
+    private fun deep() {
+        if (!need()) return
+        val oldProc = ShellAccess.run("device_config get activity_manager max_cached_processes").trim()
+        val oldWifi = g("wifi_scan_always_enabled"); val oldBle = g("ble_scan_always_enabled"); val oldNet = g("network_recommendations_enabled")
+        val bgApps = all.filter { it.tier == 3 && it.enabled && listOf("music", "spotify", "deezer", "radio", "maps", "waze", "shizuku", "carplay", "claude", "youtube", "navig", "gps", "carlink", "auto").none { w -> it.pkg.contains(w, true) || it.label.contains(w, true) } }
+        val tws = listOf(
+            Tw("Limitar processos guardados em segundo plano (máx. 6)", "Menos apps parados ocupando RAM. O mais eficaz para fluidez.", true, {
+                ShellAccess.run("device_config put activity_manager max_cached_processes 6")
+                ShellAccess.run("settings put global activity_manager_constants max_cached_processes=6")
+                prefs.edit().putString("u_proc", oldProc).apply()
+            }, {
+                if (oldProc.isEmpty() || oldProc == "null") { ShellAccess.run("device_config delete activity_manager max_cached_processes"); ShellAccess.run("settings delete global activity_manager_constants") }
+                else ShellAccess.run("device_config put activity_manager max_cached_processes " + oldProc)
+            }),
+            Tw("Parar buscas de Wi-Fi e Bluetooth escondidas", "Economiza CPU e memória.", true, {
+                ShellAccess.run("settings put global wifi_scan_always_enabled 0"); ShellAccess.run("settings put global ble_scan_always_enabled 0")
+                prefs.edit().putString("u_wifi", oldWifi).putString("u_ble", oldBle).apply()
+            }, {
+                ShellAccess.run("settings put global wifi_scan_always_enabled " + (prefs.getString("u_wifi", "1")?.takeIf { it != "null" && it.isNotEmpty() } ?: "1"))
+                ShellAccess.run("settings put global ble_scan_always_enabled " + (prefs.getString("u_ble", "1")?.takeIf { it != "null" && it.isNotEmpty() } ?: "1"))
+            }),
+            Tw("Desligar recomendações de rede e relatórios de erro", "Menos serviços acordando sozinhos.", true, {
+                ShellAccess.run("settings put global network_recommendations_enabled 0"); ShellAccess.run("settings put global send_action_app_error 0")
+                prefs.edit().putString("u_net", oldNet).apply()
+            }, {
+                ShellAccess.run("settings put global network_recommendations_enabled " + (prefs.getString("u_net", "1")?.takeIf { it != "null" && it.isNotEmpty() } ?: "1"))
+                ShellAccess.run("settings put global send_action_app_error 1")
+            }),
+            Tw("Compilar os apps para abrirem mais rápido", "Demora alguns minutos em segundo plano. Não precisa desfazer.", true, {
+                Thread { ShellAccess.run("cmd package compile -m speed-profile -a") }.start()
+            }, { }),
+            Tw("Impedir " + bgApps.size + " apps seus de rodarem escondidos", "Só os que não tocam música nem navegam. Pode atrasar notificações desses apps.", false, {
+                val ps = bgApps.map { it.pkg }
+                for (p in ps) { ShellAccess.run("cmd appops set $p RUN_IN_BACKGROUND ignore"); ShellAccess.run("cmd appops set $p RUN_ANY_IN_BACKGROUND ignore") }
+                prefs.edit().putStringSet("u_bg", ps.toSet()).apply()
+            }, {
+                for (p in prefs.getStringSet("u_bg", emptySet())!!) { ShellAccess.run("cmd appops set $p RUN_IN_BACKGROUND allow"); ShellAccess.run("cmd appops set $p RUN_ANY_IN_BACKGROUND allow") }
+            })
+        )
+        val names = tws.map { it.name + "\n" + it.note }.toTypedArray()
+        val checked = tws.map { it.on }.toBooleanArray()
+        AlertDialog.Builder(this).setTitle("Otimização profunda")
+            .setMultiChoiceItems(names, checked) { _, i, v -> tws[i].on = v }
+            .setPositiveButton("Aplicar") { _, _ ->
+                info.text = "Aplicando…"
+                Thread {
+                    val before = ram()
+                    val done = ArrayList<Int>()
+                    for ((i, t) in tws.withIndex()) if (t.on) { t.apply(); done.add(i) }
+                    ShellAccess.run("pm trim-caches 999G"); ShellAccess.run("am kill-all")
+                    prefs.edit().putStringSet("deep_on", done.map { it.toString() }.toSet()).apply()
+                    Thread.sleep(2500)
+                    ui.post { Toast.makeText(this, "Pronto. Antes: " + before + "\nAgora: " + ram(), Toast.LENGTH_LONG).show(); load() }
+                }.start()
+            }
+            .setNeutralButton("Desfazer ajustes") { _, _ ->
+                Thread {
+                    for (t in tws) t.undo()
+                    prefs.edit().remove("deep_on").apply()
+                    ui.post { Toast.makeText(this, "Ajustes profundos desfeitos", Toast.LENGTH_LONG).show() }
+                }.start()
+            }
+            .setNegativeButton("Cancelar", null).show()
     }
 
     private fun toggleAnim() {

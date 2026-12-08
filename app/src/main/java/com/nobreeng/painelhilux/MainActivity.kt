@@ -248,6 +248,7 @@ class MainActivity : Activity() {
         applyCards()
         ui.postDelayed(updRun, 30000)
         startPush()
+        ui.postDelayed(memRun, 60000)
         // rota ativa continua salva: ao ligar o carro ela volta sozinha assim que o GPS pegar
         val sd = prefs.getString("route_dest", "") ?: ""
         if (sd.isNotEmpty()) {
@@ -787,6 +788,24 @@ class MainActivity : Activity() {
     // ---------- atualização sozinha em segundo plano ----------
     private var updBusy = false
     private val updRun = Runnable { autoUpdate() }
+
+    // memória automática: se a RAM livre ficar abaixo de ~18%, fecha o que está escondido em segundo plano
+    private val memRun = object : Runnable {
+        override fun run() {
+            try {
+                if (getSharedPreferences("painel", MODE_PRIVATE).getBoolean("memguard", false) && ShellAccess.granted()) {
+                    Thread {
+                        try {
+                            val m = java.io.File("/proc/meminfo").readLines().associate { it.substringBefore(":") to (it.substringAfter(":").trim().split(" ")[0].toLongOrNull() ?: 0L) }
+                            val tot = m["MemTotal"] ?: 0L; val av = m["MemAvailable"] ?: 0L
+                            if (tot > 0 && av * 100 / tot < 18) ShellAccess.run("am kill-all")
+                        } catch (e: Exception) { }
+                    }.start()
+                }
+            } catch (e: Exception) { }
+            ui.postDelayed(this, 120000)
+        }
+    }
 
     // aviso instantâneo de versão nova: o GitHub Actions publica no ntfy.sh ao terminar a compilação
     // e o painel, com uma conexão aberta, confere e instala na hora (sem esperar o relógio)
