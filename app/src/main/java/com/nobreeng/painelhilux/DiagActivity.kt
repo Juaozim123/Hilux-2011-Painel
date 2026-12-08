@@ -39,6 +39,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -481,12 +482,186 @@ class DiagActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-    private fun btn(t: String, w: Int = ViewGroup.LayoutParams.WRAP_CONTENT): Button {
+    private fun pill(col: Int, r: Int = 14): android.graphics.drawable.GradientDrawable {
+        val g = android.graphics.drawable.GradientDrawable()
+        g.setColor(col); g.cornerRadius = dp(r).toFloat()
+        return g
+    }
+
+    private fun btn(t: String, primary: Boolean = false): Button {
         val b = Button(this)
         b.text = t
         b.isAllCaps = false
-        b.textSize = 12f
+        b.textSize = 13f
+        b.stateListAnimator = null
+        b.setTextColor(if (primary) Color.WHITE else Color.parseColor("#1D2733"))
+        b.background = pill(if (primary) Color.parseColor("#2F6FC0") else Color.parseColor("#E3E9F3"))
+        b.setPadding(dp(14), dp(6), dp(14), dp(6))
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40))
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3))
+        b.layoutParams = lp
         return b
+    }
+
+    // ---------- passo a passo ----------
+    private class Step(val title: String, val art: Int, val param: Int, val phases: List<Pair<String, String>>, val tip: String = "")
+
+    private val steps: List<Step> by lazy { listOf(
+        Step("Gire a chave até ACC", 0, 0, listOf("Com o carro parado em local seguro, gire a chave até a posição ACC (primeiro estalo, motor desligado)." to "Chave: ACC"), "Se a multimídia já estiver ligada, está certo."),
+        Step("Farol baixo", 1, 0, listOf("Gire a ponta da alavanca esquerda do volante para ligar o farol baixo." to "Farol baixo: LIGUEI", "Agora gire de volta e desligue o farol." to "Farol baixo: DESLIGUEI")),
+        Step("Luz de posição", 1, 1, listOf("Gire a alavanca esquerda uma posição, só para as lanternas." to "Luz de posição/lanterna: LIGUEI", "Desligue de novo." to "Luz de posição/lanterna: DESLIGUEI")),
+        Step("Farol alto", 1, 2, listOf("Com o farol baixo ligado, empurre a alavanca esquerda para a frente." to "Farol alto: LIGUEI", "Puxe de volta e desligue o farol." to "Farol alto: DESLIGUEI")),
+        Step("Farol de milha", 1, 3, listOf("Ligue o farol de milha (botão ou giro da alavanca, conforme o seu carro)." to "Farol de milha: LIGUEI", "Desligue o farol de milha." to "Farol de milha: DESLIGUEI"), "Se o seu carro não tem, toque em Pular."),
+        Step("Pisca esquerdo", 2, 0, listOf("Empurre a alavanca esquerda para baixo (esquerda) e deixe piscar uns 3 segundos." to "Pisca esquerdo: LIGUEI", "Volte a alavanca para o meio." to "Piscas: DESLIGUEI")),
+        Step("Pisca direito", 2, 1, listOf("Empurre a alavanca para cima (direita) e deixe piscar uns 3 segundos." to "Pisca direito: LIGUEI", "Volte a alavanca para o meio." to "Piscas: DESLIGUEI")),
+        Step("Pisca-alerta", 2, 2, listOf("Aperte o botão do triângulo vermelho no painel." to "Pisca-alerta: LIGUEI", "Aperte de novo para desligar." to "Piscas: DESLIGUEI")),
+        Step("Pedal do freio", 3, 0, listOf("Pise e segure o pedal do freio." to "Freio: PISEI", "Solte o pedal." to "Freio: SOLTEI")),
+        Step("Marcha ré", 4, 0, listOf("Com o pé no freio, engate a ré." to "Ré: ENGATEI", "Volte para o ponto morto (N) ou P." to "Ré: TIREI"), "Se a câmera de ré abrir, deixe aberta alguns segundos."),
+        Step("Freio de mão", 5, 0, listOf("Puxe o freio de mão." to "Freio de mão: PUXEI", "Solte o freio de mão." to "Freio de mão: SOLTEI")),
+        Step("Porta do motorista", 6, 0, listOf("Abra a porta do motorista." to "Porta: ABRI", "Feche a porta." to "Porta: FECHEI")),
+        Step("Cinto de segurança", 7, 0, listOf("Desafivele o cinto do motorista." to "Cinto: DESAFIVELEI", "Afivele o cinto." to "Cinto: AFIVELEI")),
+        Step("Ar-condicionado", 8, 0, listOf("Ligue o ar-condicionado (botão A/C)." to "Ar-condicionado: LIGUEI", "Desligue o A/C." to "Ar-condicionado: DESLIGUEI")),
+        Step("Ventilador", 9, 0, listOf("Aumente a velocidade do ventilador um nível." to "Ventilador: AUMENTEI", "Diminua um nível." to "Ventilador: DIMINUÍ")),
+        Step("Temperatura do ar", 8, 0, listOf("Aumente a temperatura um nível." to "Temperatura do ar: AUMENTEI", "Diminua um nível." to "Temperatura do ar: DIMINUÍ")),
+        Step("Botões do volante", 10, 0, listOf("Aperte um botão do volante de cada vez (volume, atender, mídia) e deixe 2 segundos entre eles." to "Botão do volante: APERTEI (qual?)"), "Anote em voz alta qual botão apertou, o relatório mostra a hora."),
+        Step("Limpador de para-brisa", 11, 0, listOf("Ligue o limpador." to "Limpador: LIGUEI", "Desligue o limpador." to "Limpador: DESLIGUEI")),
+        Step("Buzina", 12, 0, listOf("Toque a buzina rapidamente." to "Buzina: APERTEI")),
+        Step("Trava central", 13, 0, listOf("Trave as portas pelo botão da porta." to "Trava central: TRAVEI", "Destrave as portas." to "Trava central: DESTRAVEI")),
+        Step("Volume da multimídia", 14, 0, listOf("Aumente o volume pelo botão da multimídia." to "Volume: AUMENTEI", "Diminua o volume." to "Volume: DIMINUÍ"))
+    ) }
+
+    private var wiz: LinearLayout? = null
+    private lateinit var wizTitle: TextView
+    private lateinit var wizText: TextView
+    private lateinit var wizCount: TextView
+    private lateinit var wizTip: TextView
+    private lateinit var wizArt: StepArt
+    private lateinit var wizPhoto: android.widget.ImageView
+    private lateinit var wizMain: Button
+    private lateinit var wizBar: android.widget.ProgressBar
+    private var wi = 0
+    private var wp = 0
+
+    private fun photoFile(i: Int) = File(filesDir, "passo_" + i + ".jpg")
+
+    private fun buildWizard(): LinearLayout {
+        val w = LinearLayout(this)
+        w.orientation = LinearLayout.VERTICAL
+        w.setBackgroundColor(Color.parseColor("#F4F7FC"))
+        w.setPadding(dp(28), dp(20), dp(28), dp(20))
+        val top = LinearLayout(this)
+        top.gravity = android.view.Gravity.CENTER_VERTICAL
+        wizCount = TextView(this); wizCount.textSize = 15f; wizCount.setTextColor(Color.parseColor("#5C6B80"))
+        top.addView(wizCount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val close = btn("Sair do passo a passo")
+        close.setOnClickListener { w.visibility = View.GONE }
+        top.addView(close)
+        w.addView(top)
+        wizBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        wizBar.max = steps.size
+        w.addView(wizBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)))
+
+        val mid = LinearLayout(this)
+        mid.orientation = LinearLayout.HORIZONTAL
+        mid.gravity = android.view.Gravity.CENTER_VERTICAL
+        val artBox = FrameLayout(this)
+        wizArt = StepArt(this)
+        artBox.addView(wizArt, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        wizPhoto = android.widget.ImageView(this)
+        wizPhoto.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        wizPhoto.visibility = View.GONE
+        artBox.addView(wizPhoto, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val ap = LinearLayout.LayoutParams(dp(300), dp(300))
+        ap.rightMargin = dp(28)
+        mid.addView(artBox, ap)
+        val txt = LinearLayout(this)
+        txt.orientation = LinearLayout.VERTICAL
+        wizTitle = TextView(this); wizTitle.textSize = 30f; wizTitle.setTextColor(Color.parseColor("#1D2733")); wizTitle.setTypeface(null, Typeface.BOLD)
+        wizText = TextView(this); wizText.textSize = 22f; wizText.setTextColor(Color.parseColor("#2B3A4D")); wizText.setPadding(0, dp(12), 0, dp(10))
+        wizTip = TextView(this); wizTip.textSize = 16f; wizTip.setTextColor(Color.parseColor("#5C6B80"))
+        txt.addView(wizTitle); txt.addView(wizText); txt.addView(wizTip)
+        mid.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        w.addView(mid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val bot = LinearLayout(this)
+        bot.gravity = android.view.Gravity.CENTER_VERTICAL
+        val back = btn("‹ Voltar")
+        back.setOnClickListener { if (wp > 0) wp-- else if (wi > 0) { wi--; wp = 0 }; showStep() }
+        val skip = btn("Pular")
+        skip.setOnClickListener { wi++; wp = 0; showStep() }
+        val photo = btn("Minha foto")
+        photo.setOnClickListener {
+            try {
+                val i = Intent(Intent.ACTION_GET_CONTENT); i.type = "image/*"
+                startActivityForResult(i, 77)
+            } catch (e: Exception) { add("Sem galeria para escolher foto") }
+        }
+        bot.addView(back); bot.addView(skip); bot.addView(photo)
+        bot.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        wizMain = btn("Já fiz isso", true)
+        wizMain.textSize = 20f
+        wizMain.setPadding(dp(36), dp(8), dp(36), dp(8))
+        wizMain.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(60))
+        wizMain.setOnClickListener {
+            if (wi >= steps.size) { exportReport(); return@setOnClickListener }
+            val st = steps[wi]
+            add("▶▶▶ AGORA: " + st.phases[wp].second)
+            wp++
+            if (wp >= st.phases.size) { wi++; wp = 0 }
+            showStep()
+        }
+        bot.addView(wizMain)
+        w.addView(bot)
+        return w
+    }
+
+    private fun showStep() {
+        if (wi >= steps.size) {
+            wizCount.text = "Terminou"
+            wizBar.progress = steps.size
+            wizArt.kind = 99; wizArt.invalidate(); wizPhoto.visibility = View.GONE
+            wizTitle.text = "Diagnóstico completo"
+            wizText.text = "Toque em Exportar para salvar o relatório e mandar para o Drive. Depois é só me enviar."
+            wizTip.text = ""
+            wizMain.text = "Exportar p/ Drive"
+            return
+        }
+        val st = steps[wi]
+        wizCount.text = "Passo " + (wi + 1) + " de " + steps.size + (if (st.phases.size > 1) "  ·  parte " + (wp + 1) + " de " + st.phases.size else "")
+        wizBar.progress = wi
+        wizArt.kind = st.art; wizArt.param = st.param; wizArt.invalidate()
+        val f = photoFile(wi)
+        if (f.exists()) {
+            try {
+                wizPhoto.setImageBitmap(android.graphics.BitmapFactory.decodeFile(f.absolutePath, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }))
+                wizPhoto.visibility = View.VISIBLE
+            } catch (e: Exception) { wizPhoto.visibility = View.GONE }
+        } else wizPhoto.visibility = View.GONE
+        wizTitle.text = st.title
+        wizText.text = st.phases[wp].first
+        wizTip.text = st.tip
+        wizMain.text = if (st.phases.size > 1 && wp == 0) "Já fiz isso" else if (st.phases.size > 1) "Desfiz" else "Já fiz isso"
+    }
+
+    private fun openWizard() {
+        if (!running) bStart.performClick()
+        wi = 0; wp = 0
+        showStep()
+        wiz?.visibility = View.VISIBLE
+    }
+
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        super.onActivityResult(req, res, data)
+        if (req == 77 && res == RESULT_OK && data?.data != null && wi < steps.size) {
+            try {
+                val bm = android.graphics.BitmapFactory.decodeStream(contentResolver.openInputStream(data.data!!), null,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })
+                if (bm != null) {
+                    photoFile(wi).outputStream().use { bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
+                    showStep()
+                }
+            } catch (e: Exception) { add("erro na foto: " + e.message) }
+        }
     }
 
     override fun onCreate(b: Bundle?) {
@@ -511,18 +686,19 @@ class DiagActivity : Activity() {
         }
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(Color.parseColor("#101418"))
-        root.setPadding(dp(12), dp(8), dp(12), dp(8))
+        root.setBackgroundColor(Color.parseColor("#F4F7FC"))
+        root.setPadding(dp(16), dp(10), dp(16), dp(8))
 
         val title = TextView(this)
         title.text = "Diagnóstico do carro"
-        title.setTextColor(Color.WHITE)
-        title.textSize = 20f
+        title.setTextColor(Color.parseColor("#1D2733"))
+        title.setTypeface(null, Typeface.BOLD)
+        title.textSize = 24f
         root.addView(title)
         status = TextView(this)
-        status.setTextColor(Color.parseColor("#9fb3c8"))
+        status.setTextColor(Color.parseColor("#5C6B80"))
         status.textSize = 13f
-        status.text = "1) Toque em Iniciar.  2) Para cada ação: toque no botão dela, faça no carro, toque de novo para desfazer.  3) Tire fotos da tela."
+        status.text = "Toque em Passo a passo: o app mostra o que testar, com figura, e anota tudo sozinho."
         root.addView(status)
 
         val bar = LinearLayout(this)
@@ -530,14 +706,15 @@ class DiagActivity : Activity() {
         bStart = btn("Iniciar")
         val bClear = btn("Limpar")
         val bSum = btn("Resumo do aparelho")
+        val bWiz = btn("▶ Passo a passo", true)
         val bSh = btn("Shizuku: ligar leitura do sistema")
         val bGps = btn("Testar GPS/velocidade")
         val bApps = btn("Apps de sistema")
         val bSave = btn("Salvar relatório")
         val bCopy = btn("Copiar")
         val bShare = btn("Compartilhar")
-        val bExp = btn("Exportar p/ Drive")
-        bar.addView(bExp); bar.addView(bStart); bar.addView(bClear); bar.addView(bSum); bar.addView(bSh)
+        val bExp = btn("Exportar p/ Drive", true)
+        bar.addView(bWiz); bar.addView(bExp); bar.addView(bStart); bar.addView(bClear); bar.addView(bSum); bar.addView(bSh)
         val hs1 = HorizontalScrollView(this)
         hs1.addView(bar)
         root.addView(hs1)
@@ -584,14 +761,25 @@ class DiagActivity : Activity() {
         body.addView(left, LinearLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.MATCH_PARENT))
 
         scroll = ScrollView(this)
+        scroll.background = pill(Color.WHITE, 16)
+        scroll.setPadding(dp(12), dp(10), dp(12), dp(10))
         log = TextView(this)
-        log.setTextColor(Color.parseColor("#e6edf3"))
+        log.setTextColor(Color.parseColor("#1D2733"))
         log.typeface = Typeface.MONOSPACE
         log.textSize = 12f
         scroll.addView(log)
-        body.addView(scroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        val sl = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        sl.leftMargin = dp(10)
+        body.addView(scroll, sl)
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+        val frame = FrameLayout(this)
+        frame.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val wv = buildWizard()
+        wv.visibility = View.GONE
+        wiz = wv
+        frame.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(frame)
+        bWiz.setOnClickListener { openWizard() }
 
         bStart.setOnClickListener {
             if (!running) {
