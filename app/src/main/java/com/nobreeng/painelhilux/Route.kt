@@ -25,15 +25,40 @@ class RouteInfo(
  */
 object Route {
     val err = StringBuilder()
+    private val CLEAR_OK = listOf("router.project-osrm.org", "routing.openstreetmap.de", "valhalla1.openstreetmap.de")
+
+    private fun causa(e: Throwable): String {
+        val sb = StringBuilder()
+        var x: Throwable? = e
+        var n = 0
+        while (x != null && n < 3) { sb.append(x.javaClass.simpleName).append(": ").append((x.message ?: "").take(60)).append(" < "); x = x.cause; n++ }
+        return sb.toString()
+    }
+
+    private fun once(url: String, sf: javax.net.ssl.SSLSocketFactory?): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        if (sf != null && c is javax.net.ssl.HttpsURLConnection) c.sslSocketFactory = sf
+        c.connectTimeout = 8000
+        c.readTimeout = 12000
+        c.setRequestProperty("User-Agent", "PainelHilux/1.0 (carro Hilux)")
+        if (c.responseCode != 200) throw java.io.IOException("HTTP " + c.responseCode)
+        return c.inputStream.bufferedReader().readText()
+    }
+
     private fun get(url: String): String? {
-        val host = url.substringAfter("//").substringBefore("/").substringBefore(".").take(10)
-        return try {
-            val c = URL(url).openConnection() as HttpURLConnection
-            c.connectTimeout = 8000
-            c.readTimeout = 12000
-            c.setRequestProperty("User-Agent", "PainelHilux/1.0 (carro Hilux)")
-            if (c.responseCode != 200) { err.append(host + " HTTP " + c.responseCode + "; "); null } else c.inputStream.bufferedReader().readText()
-        } catch (e: Exception) { err.append(host + " " + e.javaClass.simpleName + ": " + (e.message ?: "").take(50) + "; "); null }
+        val hostFull = url.substringAfter("//").substringBefore("/")
+        val host = hostFull.substringBefore(".").take(10)
+        try { return once(url, null) } catch (e: Exception) {
+            if (e !is javax.net.ssl.SSLException) { err.append(host + " " + causa(e) + "; "); return null }
+            err.append(host + " " + causa(e) + "; ")
+        }
+        // 2a tentativa: só TLS 1.2
+        Tls.f12?.let { try { return once(url, it) } catch (e: Exception) { if (e !is javax.net.ssl.SSLException) { err.append(host + " 1.2 " + causa(e) + "; "); return null } } }
+        // 3a tentativa (só roteadores, só em último caso): sem criptografia
+        if (url.startsWith("https://") && hostFull in CLEAR_OK) {
+            try { return once("http://" + url.removePrefix("https://"), null) } catch (e: Exception) { err.append(host + " http " + causa(e) + "; ") }
+        }
+        return null
     }
 
     private fun nominatim(q: String, nearLat: Double, nearLon: Double, local: Boolean): DoubleArray? {

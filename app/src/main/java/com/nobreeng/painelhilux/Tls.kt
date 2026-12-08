@@ -13,6 +13,7 @@ import javax.net.ssl.TrustManagerFactory
  * a verificação do certificado e do nome do site continua ligada.
  */
 object Tls {
+    @Volatile var f12: javax.net.ssl.SSLSocketFactory? = null
     fun install(ctx: Context) {
         try {
             val cf = CertificateFactory.getInstance("X.509")
@@ -36,6 +37,7 @@ object Tls {
             val sc = SSLContext.getInstance("TLS")
             sc.init(null, tmf.trustManagers, null)
             HttpsURLConnection.setDefaultSSLSocketFactory(sc.socketFactory)
+            try { val s12 = SSLContext.getInstance("TLSv1.2"); s12.init(null, tmf.trustManagers, null); f12 = s12.socketFactory } catch (e: Exception) { }
         } catch (e: Exception) { }
     }
 }

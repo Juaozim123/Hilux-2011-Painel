@@ -13,6 +13,7 @@
 
     <application
         android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:hardwareAccelerated="true"
         android:icon="@drawable/ic_launcher"
         android:label="Painel Hilux"

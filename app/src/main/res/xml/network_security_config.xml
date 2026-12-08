@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">router.project-osrm.org</domain>
+        <domain includeSubdomains="false">routing.openstreetmap.de</domain>
+        <domain includeSubdomains="false">valhalla1.openstreetmap.de</domain>
+    </domain-config>
+</network-security-config>

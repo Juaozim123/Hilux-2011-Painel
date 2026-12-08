@@ -370,9 +370,11 @@ class MainActivity : Activity() {
                 h < 5 || h >= 18
             }
         }
-        if (night == isNight && nightOverlay.alpha == (if (night) 0.38f else 0f)) return
+        val dim = when (prefs.getString("nightdim", "Leve")) { "Nenhum" -> 0f; "Leve" -> 0.10f; "Médio" -> 0.22f; else -> 0.38f }
+        val target = if (night) dim else 0f
+        if (night == isNight && nightOverlay.alpha == target) return
         isNight = night
-        nightOverlay.animate().alpha(if (night) 0.38f else 0f).setDuration(600).start()
+        nightOverlay.animate().alpha(target).setDuration(600).start()
     }
 
     private fun inView(v: View, x: Float, y: Float): Boolean {
@@ -2047,7 +2049,8 @@ class MainActivity : Activity() {
                     tog("Ativar PIP duplo", "dualpip", false)) },
                 SPage("Dia/Noite") { listOf(
                     sec("Tema"),
-                    seg("Modo", "daynight", arrayOf("Farol", "Automático", "Dia", "Noite"))) },
+                    seg("Modo", "daynight", arrayOf("Farol", "Automático", "Dia", "Noite")),
+                    seg("Escurecer à noite", "nightdim", arrayOf("Leve", "Nenhum", "Médio", "Forte"))) },
                 SPage("Fundo") { listOf(
                     sec("Fundo da tela inicial"),
                     nav("Fundo atual", prefs.getString("bgname", "Azul claro") ?: "Azul claro") { pickBackground() },
@@ -2282,6 +2285,7 @@ class MainActivity : Activity() {
             "Abrir PIP 2" to "Abre agora o app PIP 2 em janela flutuante.",
             "Abrir PIP 3" to "Abre agora o app PIP 3 em janela flutuante.",
             "Ativar PIP duplo" to "Permite abrir duas janelas flutuantes ao mesmo tempo.",
+            "Escurecer à noite" to "Quanto a tela escurece com o farol aceso. Leve é o padrão; Nenhum deixa a tela como de dia.",
             "Modo" to "Define o escurecimento da tela: Automático (noite das 18h às 5h), Farol (escurece quando o farol acende), Dia ou Noite fixo.",
             "Fundo atual" to "Escolhe a cor de fundo da tela inicial.",
             "Foto de fundo" to "Usa uma foto sua como fundo da tela inicial.",
