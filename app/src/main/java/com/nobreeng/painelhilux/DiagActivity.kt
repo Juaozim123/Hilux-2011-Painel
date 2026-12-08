@@ -351,6 +351,38 @@ class DiagActivity : Activity() {
         } catch (e: Exception) { "erro: " + e.message }
     }
 
+    /** Grava um .txt em Downloads (sem permissão extra) e abre o Google Drive para salvar. */
+    private fun exportReport() {
+        try {
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", java.util.Locale.US).format(java.util.Date())
+            val name = "diagnostico-hilux-" + stamp + ".txt"
+            val txt = report() + "\n\n=== registro bruto do sistema ===\n" + seenLog.joinToString("\n")
+            val v = android.content.ContentValues()
+            v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/Painel Hilux")
+            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)
+            if (uri == null) { add("Exportar: não consegui criar o arquivo"); return }
+            contentResolver.openOutputStream(uri)?.use { it.write(txt.toByteArray(Charsets.UTF_8)) }
+            add("Arquivo salvo em Downloads/Painel Hilux/" + name)
+            val i = Intent(Intent.ACTION_SEND)
+            i.type = "text/plain"
+            i.putExtra(Intent.EXTRA_STREAM, uri)
+            i.putExtra(Intent.EXTRA_SUBJECT, name)
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val drive = "com.google.android.apps.docs"
+            val hasDrive = try { packageManager.getPackageInfo(drive, 0); true } catch (e: Exception) { false }
+            if (hasDrive) {
+                i.setPackage(drive)
+                startActivity(i)
+                add("Drive aberto: escolha a pasta 'launcher multimídia' e toque em Salvar")
+            } else {
+                add("Google Drive não está instalado nesta multimídia: escolha outro destino")
+                startActivity(Intent.createChooser(i, "Enviar diagnóstico"))
+            }
+        } catch (e: Exception) { add("erro ao exportar: " + e.message) }
+    }
+
     private fun summary() {
         add("========== RESUMO DO APARELHO ==========")
         add("Modelo: " + Build.MANUFACTURER + " " + Build.MODEL + " | Android " + Build.VERSION.RELEASE + " | " + Build.DISPLAY)
@@ -504,7 +536,8 @@ class DiagActivity : Activity() {
         val bSave = btn("Salvar relatório")
         val bCopy = btn("Copiar")
         val bShare = btn("Compartilhar")
-        bar.addView(bStart); bar.addView(bClear); bar.addView(bSum); bar.addView(bSh)
+        val bExp = btn("Exportar p/ Drive")
+        bar.addView(bExp); bar.addView(bStart); bar.addView(bClear); bar.addView(bSum); bar.addView(bSh)
         val hs1 = HorizontalScrollView(this)
         hs1.addView(bar)
         root.addView(hs1)
@@ -584,6 +617,7 @@ class DiagActivity : Activity() {
             val names = packageManager.getInstalledApplications(0).filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0 }.map { it.packageName }.sorted()
             add(names.joinToString("  "))
         }
+        bExp.setOnClickListener { exportReport() }
         bSave.setOnClickListener { add("Salvo em: " + saveReport()) }
         bCopy.setOnClickListener {
             try {
