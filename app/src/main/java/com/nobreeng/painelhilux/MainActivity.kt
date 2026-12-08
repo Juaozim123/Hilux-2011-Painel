@@ -40,6 +40,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.util.TimeZone
@@ -217,6 +219,7 @@ class MainActivity : Activity() {
         nightOverlay.isClickable = false
         shell.addView(nightOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(shell)
+        ui.postDelayed({ showWelcomeIfNeeded() }, 1800)
         applyDayNight()
         applyBackground()
         applyCards()
@@ -591,6 +594,83 @@ class MainActivity : Activity() {
             5 -> "Todos os alertas"
             else -> "Alertas desligados"
         })
+        val say = when (alertStep) {
+            1 -> "Atenção. Farol apagado."
+            2 -> "Atenção. Motor quente."
+            3 -> "Atenção. Pneu com pressão baixa."
+            4 -> "Atenção. Porta aberta."
+            5 -> "Atenção. Vários alertas."
+            else -> ""
+        }
+        if (say.isNotEmpty()) speak(say)
+    }
+
+    // ---------- aviso por voz ----------
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var ttsPending: String? = null
+
+    private fun speak(t: String, force: Boolean = false) {
+        if (!force && !prefs.getBoolean("voice", true)) return
+        if (tts == null) {
+            ttsPending = t
+            tts = TextToSpeech(applicationContext) { st ->
+                if (st == TextToSpeech.SUCCESS) {
+                    tts?.setLanguage(Locale("pt", "BR"))
+                    ttsReady = true
+                    val p = ttsPending
+                    ttsPending = null
+                    if (p != null) tts?.speak(p, TextToSpeech.QUEUE_FLUSH, null, "painel")
+                }
+            }
+        } else if (ttsReady) {
+            tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "painel")
+        }
+    }
+
+    override fun onDestroy() {
+        try { tts?.shutdown() } catch (e: Exception) { }
+        super.onDestroy()
+    }
+
+    // ---------- tutorial e novidades ----------
+    private val NEWS_VER = "2026.12.08"
+
+    private fun showWelcomeIfNeeded() {
+        if (isFinishing) return
+        val seen = prefs.getString("news_ver", null)
+        if (!prefs.getBoolean("tour_done", false) && seen == null) { showTour(0); return }
+        if (seen != NEWS_VER) showNews()
+    }
+
+    private fun endTour() {
+        prefs.edit().putBoolean("tour_done", true).putString("news_ver", NEWS_VER).apply()
+    }
+
+    private fun showTour(i: Int) {
+        val steps = arrayOf(
+            "Rádio" to "Toque no atalho laranja da barra de baixo. Busque emissoras e toque na ☆ para favoritar. A lista fica salva e a rádio continua tocando com a tela fechada.",
+            "Menu de apps" to "Toque no botão verde da barra de baixo. Segure um app para favoritar, ocultar ou fixar na barra de atalhos.",
+            "Configurações" to "Toque na engrenagem. Cada item tem um botão ? que explica para que serve. Em Dispositivo você escolhe se os alertas falam em voz alta."
+        )
+        val last = i == steps.size - 1
+        AlertDialog.Builder(this)
+            .setTitle("Bem-vindo · " + steps[i].first)
+            .setMessage(steps[i].second)
+            .setCancelable(false)
+            .setPositiveButton(if (last) "Começar" else "Próximo") { _, _ -> if (last) endTour() else showTour(i + 1) }
+            .setNegativeButton("Pular") { _, _ -> endTour() }
+            .show()
+    }
+
+    private fun showNews() {
+        val done = { prefs.edit().putString("news_ver", NEWS_VER).apply() }
+        AlertDialog.Builder(this)
+            .setTitle("O que mudou")
+            .setMessage("• Botão início com ícone de casa, que funciona com o rádio aberto\n• O rádio guarda as últimas emissoras buscadas\n• No menu de apps, segure um app e escolha Fixar na barra de atalhos\n• Os alertas podem falar em voz alta (Ajustes › Dispositivo › OBD)\n• Tutorial e novidades em Ajustes › Sobre")
+            .setPositiveButton("Entendi") { _, _ -> done() }
+            .setOnCancelListener { done() }
+            .show()
     }
 
     private fun checkUpdate() {
@@ -1439,16 +1519,22 @@ class MainActivity : Activity() {
             .any { l.contains(it) }
     }
 
+    /** Painel Hilux e Diagnóstico são fixos: nunca podem ser ocultados. */
+    private fun isPinned(a: AppEntry) =
+        a.pkg == packageName && (a.cls.endsWith("MainActivity") || a.cls.endsWith("DiagActivity"))
+
+    private fun isHid(a: AppEntry, hid: Set<String>) = hid.contains(appKey(a)) && !isPinned(a)
+
     private fun refreshApps() {
         val q = searchBox.text.toString().trim().lowercase()
         val fav = favSet()
         val hid = hidSet()
         val base = apps.filter { q.isEmpty() || it.label.lowercase().contains(q) }
         val list = when (tab) {
-            1 -> base.filter { fav.contains(appKey(it)) && !hid.contains(appKey(it)) }
-            2 -> base.filter { carApp(it) && !hid.contains(appKey(it)) }
-            3 -> base.filter { hid.contains(appKey(it)) }
-            else -> base.filter { !hid.contains(appKey(it)) }
+            1 -> base.filter { fav.contains(appKey(it)) && !isHid(it, hid) }
+            2 -> base.filter { carApp(it) && !isHid(it, hid) }
+            3 -> base.filter { isHid(it, hid) }
+            else -> base.filter { !isHid(it, hid) }
         }
         adapter.update(list)
         for (i in tabViews.indices) {
@@ -1459,23 +1545,39 @@ class MainActivity : Activity() {
     }
 
     private fun appMenu(a: AppEntry) {
+        if (isPinned(a)) { toast("App fixo: fica sempre no início da lista"); return }
         val fav = favSet()
         val hid = hidSet()
         val k = appKey(a)
         val opts = arrayOf(
             if (fav.contains(k)) "Remover dos favoritos" else "Favoritar",
-            if (hid.contains(k)) "Mostrar de novo" else "Ocultar do menu"
+            if (hid.contains(k)) "Mostrar de novo" else "Ocultar do menu",
+            "Fixar na barra de atalhos"
         )
         AlertDialog.Builder(this).setTitle(a.label).setItems(opts) { _, w ->
-            if (w == 0) {
-                if (!fav.remove(k)) fav.add(k)
-                prefs.edit().putStringSet("fav", fav).apply()
+            if (w == 2) {
+                pinToNav(a)
             } else {
-                if (!hid.remove(k)) hid.add(k)
-                prefs.edit().putStringSet("hid", hid).apply()
+                if (w == 0) {
+                    if (!fav.remove(k)) fav.add(k)
+                    prefs.edit().putStringSet("fav", fav).apply()
+                } else {
+                    if (!hid.remove(k)) hid.add(k)
+                    prefs.edit().putStringSet("hid", hid).apply()
+                }
+                refreshApps()
             }
-            refreshApps()
         }.show()
+    }
+
+    private fun pinToNav(a: AppEntry) {
+        val names = Array(NAV_SLOTS) { i -> "Atalho " + (i + 1) + " · " + (navApp(i)?.label ?: "vazio") }
+        AlertDialog.Builder(this).setTitle("Fixar " + a.label + " em qual atalho?")
+            .setItems(names) { _, i ->
+                prefs.edit().putString("nav$i", appKey(a)).apply()
+                refreshNavSlots()
+                toast(a.label + " fixado no atalho " + (i + 1))
+            }.show()
     }
 
     private fun changeBright(delta: Int) {
@@ -1500,13 +1602,18 @@ class MainActivity : Activity() {
     private val navSlots = ArrayList<FrameLayout>()
     private val NAVGREY = Color.parseColor("#5A6577")
 
+    /** Rádio do Painel: aparece como app nos atalhos (padrão do atalho 4). */
+    private fun radioEntry() = AppEntry("Rádio", packageName, AppUtils.RADIO_CLS, RadioGlyph())
+    private fun isOwnRadio(a: AppEntry) = a.pkg == packageName && a.cls == AppUtils.RADIO_CLS
+
     private fun navApp(i: Int): AppEntry? {
         val k = prefs.getString("nav$i", null)
-        if (k != null) return apps.firstOrNull { appKey(it) == k }
+        if (k != null) return (listOf(radioEntry()) + apps).firstOrNull { appKey(it) == k }
         return when (i) {
             0 -> AppUtils.find(apps, "Maps", "Mapas")
             1 -> AppUtils.find(apps, "Deezer")
             2 -> AppUtils.find(apps, "ZLINK")
+            3 -> radioEntry()
             else -> null
         }
     }
@@ -1532,7 +1639,7 @@ class MainActivity : Activity() {
 
     private fun pickNavApp(i: Int) {
         val hid = hidSet()
-        val list = apps.filter { !hid.contains(appKey(it)) }
+        val list = listOf(radioEntry()) + apps.filter { !hid.contains(appKey(it)) }
         AlertDialog.Builder(this).setTitle("Atalho " + (i + 1) + " da barra")
             .setItems(list.map { it.label }.toTypedArray()) { _, w ->
                 prefs.edit().putString("nav$i", appKey(list[w])).apply()
@@ -1628,7 +1735,7 @@ class MainActivity : Activity() {
             val s = FrameLayout(this)
             s.setOnClickListener {
                 val a = navApp(i)
-                if (a == null) pickNavApp(i) else AppUtils.launch(this, a)
+                if (a == null) pickNavApp(i) else if (isOwnRadio(a)) openRadio() else AppUtils.launch(this, a)
             }
             s.setOnLongClickListener { pickNavApp(i); true }
             navSlots.add(s)
@@ -1955,7 +2062,9 @@ class MainActivity : Activity() {
                     sec("Leitura do motor (OBD-II)"),
                     soon("Conectar adaptador OBD-II"),
                     nav("Temperatura limite do motor", prefs.getString("tmax", "105") + " °C") { pickNumber("Limite do motor (°C)", "tmax", arrayOf("95", "100", "105", "110")) },
-                    nav("Testar alertas", "") { closeSettingsScreen(); testAlerts() }) },
+                    nav("Testar alertas", "") { closeSettingsScreen(); testAlerts() },
+                    tog("Aviso por voz dos alertas", "voice", true),
+                    nav("Testar a voz", "Ouvir um aviso") { speak("Atenção. Temperatura do motor alta. Pare em local seguro.", true) }) },
                 SPage("TPMS") { listOf(
                     sec("Pressão dos pneus (TPMS)"),
                     nav("Categoria", "Sem CANBUS"),
@@ -1981,7 +2090,10 @@ class MainActivity : Activity() {
                     sec("Sobre"),
                     nav("Painel Hilux", "Versão $ver"),
                     nav("Veículo", "Hilux 2011 3.0"),
-                    nav("Multimídia", "GearForce GR5-360 · Android 13")) }
+                    nav("Multimídia", "GearForce GR5-360 · Android 13"),
+                    sec("Ajuda"),
+                    nav("Tutorial de boas-vindas", "Rever o passo a passo") { closeSettingsScreen(); showTour(0) },
+                    nav("Novidades desta versão", "Ver o que mudou") { closeSettingsScreen(); showNews() }) }
             ))
         )
     }
@@ -2130,6 +2242,10 @@ class MainActivity : Activity() {
             "Deslizar para a esquerda abre os apps" to "Ao deslizar o dedo para a esquerda na tela inicial, abre o menu de apps.",
             "Temperatura limite do motor" to "Temperatura a partir da qual o Painel mostra o alerta de motor quente. Só funciona com OBD-II.",
             "Testar alertas" to "Mostra os alertas na tela para você ver como ficam.",
+            "Aviso por voz dos alertas" to "Fala o alerta em voz alta, para você não precisar olhar a tela enquanto dirige.",
+            "Testar a voz" to "Toca um aviso de exemplo para você ajustar o volume.",
+            "Tutorial de boas-vindas" to "Mostra de novo as três telas de boas-vindas: rádio, menu de apps e configurações.",
+            "Novidades desta versão" to "Lista o que mudou na última atualização do painel.",
             "Categoria" to "Tipo de sensor de pneus. Sem CANBUS, não há leitura de pneus.",
             "Pressão mínima" to "Pressão abaixo da qual o Painel avisa pneu baixo.",
             "Pressão máxima" to "Pressão acima da qual o Painel avisa pneu muito cheio.",

@@ -34,6 +34,7 @@
         <activity
             android:name=".DiagActivity"
             android:exported="true"
+            android:icon="@drawable/ic_diag"
             android:label="Diagnóstico Painel"
             android:taskAffinity="com.nobreeng.painelhilux.diag"
             android:launchMode="singleTask"

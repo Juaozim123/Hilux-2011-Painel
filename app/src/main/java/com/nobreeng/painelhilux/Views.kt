@@ -592,7 +592,12 @@ class RailIcon(ctx: Context, var kind: Int) : View(ctx) {
                 path.lineTo(17f, 7.5f); path.lineTo(7f, 16.5f)
                 c.drawPath(path, p)
             }
-            10 -> c.drawCircle(12f, 12f, 8f, p)
+            10 -> {
+                path.moveTo(4f, 11f); path.lineTo(12f, 4.5f); path.lineTo(20f, 11f)
+                path.moveTo(6f, 9.5f); path.lineTo(6f, 20f); path.lineTo(18f, 20f); path.lineTo(18f, 9.5f)
+                path.moveTo(10f, 20f); path.lineTo(10f, 15f); path.lineTo(14f, 15f); path.lineTo(14f, 20f)
+                c.drawPath(path, p)
+            }
             11 -> { path.moveTo(8f, 5.5f); path.lineTo(18.5f, 12f); path.lineTo(8f, 18.5f); path.close(); c.drawPath(path, p) }
             12 -> {
                 c.drawCircle(8f, 8f, 2.6f, p); c.drawCircle(16f, 8f, 2.6f, p)

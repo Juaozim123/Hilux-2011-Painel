@@ -162,12 +162,30 @@ class RadioScreen(ctx: Context, private val d: (Int) -> Int, private val onBack:
         prefs.edit().putString("radiofav", f.joinToString("\n") { it.name + "\t" + it.url }).apply()
     }
 
+    private fun cached(): List<Station> {
+        val out = ArrayList<Station>()
+        for (l in (prefs.getString("radiolast", "") ?: "").lines()) {
+            val p = l.split("\t")
+            if (p.size == 2) out.add(Station(p[0], p[1]))
+        }
+        return out
+    }
+
+    private fun saveLast(l: List<Station>) {
+        prefs.edit().putString("radiolast", l.joinToString("\n") { it.name + "\t" + it.url }).apply()
+    }
+
     private fun showFavs() {
         showFav = true
         val f = favs()
         if (f.isEmpty()) {
-            render(f, "Nenhuma favorita ainda. Busque uma emissora e toque na ☆.")
-            doSearch("")
+            val c = cached()
+            if (c.isNotEmpty()) {
+                render(c, "Últimas emissoras buscadas, já salvas. Toque na ☆ para favoritar ou em Buscar para atualizar.")
+            } else {
+                render(f, "Nenhuma favorita ainda. Busque uma emissora e toque na ☆.")
+                doSearch("")
+            }
         } else render(f, "")
     }
 
@@ -234,9 +252,13 @@ class RadioScreen(ctx: Context, private val d: (Int) -> Int, private val onBack:
             }
             ui.post {
                 refreshStatus()
-                if (res == null) render(favs(), "Sem internet para buscar. Mostrando as favoritas.")
-                else if (res.isEmpty()) render(res, "Nenhuma emissora encontrada.")
-                else render(res, "")
+                val r = res
+                if (r == null) render(if (favs().isEmpty()) cached() else favs(), "Sem internet para buscar. Mostrando as emissoras salvas.")
+                else if (r.isEmpty()) render(r, "Nenhuma emissora encontrada.")
+                else {
+                    if (q.isEmpty()) saveLast(r)
+                    render(r, "")
+                }
             }
         }.start()
     }

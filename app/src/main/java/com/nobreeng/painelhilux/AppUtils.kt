@@ -2,6 +2,11 @@ package com.nobreeng.painelhilux
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.widget.Toast
 
@@ -14,7 +19,10 @@ data class AppEntry(
 
 object AppUtils {
 
-    /** Lista todos os apps instalados que aparecem no menu (menos este painel). */
+    /** Classe fictícia que identifica o Rádio do próprio Painel nos atalhos. */
+    const val RADIO_CLS = "painel.radio"
+
+    /** Lista todos os apps do menu. Painel Hilux e Diagnóstico ficam sempre em primeiro e segundo. */
     fun listApps(ctx: Context): List<AppEntry> {
         val pm = ctx.packageManager
         val intent = Intent(Intent.ACTION_MAIN)
@@ -22,7 +30,6 @@ object AppUtils {
         val result = ArrayList<AppEntry>()
         for (ri in pm.queryIntentActivities(intent, 0)) {
             val pkg = ri.activityInfo.packageName
-            if (pkg == ctx.packageName && ri.activityInfo.name.endsWith("MainActivity")) continue
             result.add(
                 AppEntry(
                     ri.loadLabel(pm).toString(),
@@ -32,7 +39,12 @@ object AppUtils {
                 )
             )
         }
-        result.sortBy { it.label.lowercase() }
+        fun rank(a: AppEntry) = when {
+            a.pkg == ctx.packageName && a.cls.endsWith("MainActivity") -> 0
+            a.pkg == ctx.packageName && a.cls.endsWith("DiagActivity") -> 1
+            else -> 2
+        }
+        result.sortWith(compareBy({ rank(it) }, { it.label.lowercase() }))
         return result
     }
 
@@ -60,4 +72,33 @@ object AppUtils {
             Toast.makeText(ctx, "Não consegui abrir " + app.label, Toast.LENGTH_SHORT).show()
         }
     }
+}
+
+/** Ícone do Rádio do Painel (laranja, com o desenho de um rádio em linhas). */
+class RadioGlyph : Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun draw(c: Canvas) {
+        val b = bounds
+        val w = b.width().toFloat()
+        val h = b.height().toFloat()
+        val l = b.left.toFloat()
+        val t = b.top.toFloat()
+        p.style = Paint.Style.FILL
+        p.color = 0xFFE08A1E.toInt()
+        c.drawRoundRect(RectF(b), w * 0.26f, w * 0.26f, p)
+        p.style = Paint.Style.STROKE
+        p.color = 0xFFFFFFFF.toInt()
+        p.strokeWidth = w * 0.065f
+        p.strokeCap = Paint.Cap.ROUND
+        c.drawRoundRect(RectF(l + w * 0.17f, t + h * 0.36f, l + w * 0.83f, t + h * 0.78f), w * 0.1f, w * 0.1f, p)
+        c.drawLine(l + w * 0.27f, t + h * 0.36f, l + w * 0.70f, t + h * 0.20f, p)
+        c.drawCircle(l + w * 0.70f, t + h * 0.57f, w * 0.07f, p)
+        c.drawLine(l + w * 0.27f, t + h * 0.57f, l + w * 0.46f, t + h * 0.57f, p)
+    }
+
+    override fun setAlpha(alpha: Int) { p.alpha = alpha }
+    override fun setColorFilter(cf: ColorFilter?) { p.colorFilter = cf }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
