@@ -79,7 +79,8 @@ class MainActivity : Activity() {
     private lateinit var mapCard: FrameLayout
     private lateinit var musicCard: LinearLayout
     private lateinit var appsCard: LinearLayout
-    private lateinit var expBtn: TextView
+    private lateinit var expBtn: FrameLayout
+    private lateinit var expIc: MapIcon
     private lateinit var playBtn: TextView
     private lateinit var musicTitle: TextView
     private lateinit var musicArtist: TextView
@@ -893,12 +894,13 @@ class MainActivity : Activity() {
     private val memRun = object : Runnable {
         override fun run() {
             try {
-                if (getSharedPreferences("painel", MODE_PRIVATE).getBoolean("memguard", false) && ShellAccess.granted()) {
+                if (getSharedPreferences("painel", MODE_PRIVATE).getBoolean("memguard", false)) {
                     Thread {
                         try {
                             val m = java.io.File("/proc/meminfo").readLines().associate { it.substringBefore(":") to (it.substringAfter(":").trim().split(" ")[0].toLongOrNull() ?: 0L) }
                             val tot = m["MemTotal"] ?: 0L; val av = m["MemAvailable"] ?: 0L
-                            if (tot > 0 && av * 100 / tot < 18) ShellAccess.run("am kill-all")
+                            if (ShellAccess.granted()) { if (tot > 0 && av * 100 / tot < 18) ShellAccess.run("am kill-all") }
+                            else if (tot > 0 && av * 100 / tot < 25) Limpeza.killBackground(this@MainActivity)
                         } catch (e: Exception) { }
                     }.start()
                 }
@@ -1028,7 +1030,7 @@ class MainActivity : Activity() {
             place(cpPanel, 781, 57, 475, 338)
         }
         applyCards()
-        expBtn.text = if (v) "⤡" else "⤢"
+        expIc.kind = if (v) 2 else 1; expIc.invalidate()
         expBtn.contentDescription = if (v) "Recolher" else "Expandir"
     }
 
@@ -1347,40 +1349,26 @@ class MainActivity : Activity() {
         card.addView(mapCar, FrameLayout.LayoutParams(MATCH, MATCH))
 
         val bar = LinearLayout(this)
-        bar.gravity = Gravity.START
-        expBtn = text("⤢", 24, TEXT)
-        expBtn.gravity = Gravity.CENTER
-        expBtn.minimumWidth = d(52)
-        expBtn.background = bg(Color.WHITE, 22)
-        expBtn.elevation = d(3).toFloat()
-        expBtn.setPadding(d(10), d(6), d(10), d(6))
-        expBtn.setOnClickListener { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
-        val g = text("↗", 24, Color.WHITE)
-        g.gravity = Gravity.CENTER
-        g.minimumWidth = d(52)
-        g.background = bg(ACCENT, 22)
-        g.setPadding(d(10), d(6), d(10), d(6))
-        gBtn = g
-        g.setOnClickListener { AppUtils.launch(this, navEntry() ?: AppUtils.find(apps, "Maps", "Mapas")) }
+        bar.orientation = LinearLayout.VERTICAL
+        fun mbtn(kind: Int, fill: Int, tint: Int, cd: String, act: () -> Unit): Pair<FrameLayout, MapIcon> {
+            val ic = MapIcon(this, kind); ic.tint = tint
+            val f = FrameLayout(this)
+            f.background = oval(fill); f.elevation = d(3).toFloat(); f.contentDescription = cd
+            f.addView(ic, FrameLayout.LayoutParams(d(24), d(24), Gravity.CENTER))
+            f.setOnClickListener { act() }
+            val lp = LinearLayout.LayoutParams(d(48), d(48)); lp.bottomMargin = d(10)
+            bar.addView(f, lp)
+            return Pair(f, ic)
+        }
+        val rtb = mbtn(0, Color.parseColor("#F2FFFFFF"), TEXT, "Rota") { toggleRouteBar() }
+        val eb = mbtn(1, Color.parseColor("#F2FFFFFF"), TEXT, "Expandir") { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
+        expBtn = eb.first; expIc = eb.second
+        val gb = mbtn(4, ACCENT, Color.WHITE, "Abrir no Google") { AppUtils.launch(this, navEntry() ?: AppUtils.find(apps, "Maps", "Mapas")) }
+        gBtn = gb.first
         navLabel()
-        val gp = LinearLayout.LayoutParams(WRAP, WRAP)
-        gp.leftMargin = d(8)
-        val rt = text("🧭", 24, TEXT)
-        rt.gravity = Gravity.CENTER
-        rt.minimumWidth = d(52)
-        rt.contentDescription = "Rota"
-        rt.background = bg(Color.WHITE, 22)
-        rt.elevation = d(3).toFloat()
-        rt.setPadding(d(10), d(6), d(10), d(6))
-        rt.setOnClickListener { toggleRouteBar() }
-        val rp = LinearLayout.LayoutParams(WRAP, WRAP)
-        rp.rightMargin = d(8)
-        bar.addView(rt, rp)
-        bar.addView(expBtn)
-        bar.addView(g, gp)
-        val bp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)
+        val bp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
         bp.topMargin = d(14)
-        bp.leftMargin = d(14)
+        bp.rightMargin = d(14)
         card.addView(bar, bp)
 
         // atalhos de rota: Casa, Trabalho e Buscar (abrem o Google Maps já com o trânsito)
@@ -1550,7 +1538,7 @@ class MainActivity : Activity() {
     }
 
     // app de navegação escolhido (segure o dedo no mapa): Google Maps, Waze, etc.
-    private var gBtn: TextView? = null
+    private var gBtn: View? = null
     private val navKnown = listOf("com.google.android.apps.maps", "com.waze", "com.sygic.aura", "com.here.app.maps", "net.osmand", "net.osmand.plus", "ru.yandex.yandexnavi", "ru.yandex.yandexmaps", "com.tomtom.gplay.navapp", "com.mapfactor.navigator", "com.navmii.android.regular.navmii", "com.mapswithme.maps.pro", "app.organicmaps", "com.autonavi.minimap", "com.baidu.BaiduMap")
     private fun navEntry(): AppEntry? {
         val p = prefs.getString("navapp", "") ?: ""

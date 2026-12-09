@@ -649,3 +649,41 @@ class ToggleView(ctx: Context, var on: Boolean) : View(ctx) {
         c.drawCircle(cx, h / 2, r, p)
     }
 }
+
+/** Ícones do mapa (rota, expandir, recolher, voz, abrir fora), desenhados centrados numa grade 24x24. */
+class MapIcon(ctx: Context, var kind: Int) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    var tint: Int = Color.parseColor("#2A3544")
+        set(v) { field = v; invalidate() }
+
+    override fun onDraw(c: Canvas) {
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND; p.color = tint
+        c.save(); c.scale(width / 24f, height / 24f)
+        val q = Path()
+        when (kind) {
+            0 -> { // rota: ponto de saída, curva em S e ponto de chegada
+                c.drawCircle(5.5f, 18.5f, 2f, p); c.drawCircle(18.5f, 5.5f, 2f, p)
+                q.moveTo(7.5f, 18.5f); q.lineTo(15f, 18.5f)
+                q.arcTo(RectF(11.5f, 11.5f, 18.5f, 18.5f), 90f, -180f)
+                q.lineTo(9f, 11.5f)
+                q.arcTo(RectF(5.5f, 4.5f, 12.5f, 11.5f), 90f, 180f)
+                q.lineTo(14.5f, 4.5f)
+                c.drawPath(q, p)
+            }
+            1 -> { q.moveTo(4f, 9f); q.lineTo(4f, 4f); q.lineTo(9f, 4f); q.moveTo(15f, 4f); q.lineTo(20f, 4f); q.lineTo(20f, 9f)
+                q.moveTo(20f, 15f); q.lineTo(20f, 20f); q.lineTo(15f, 20f); q.moveTo(9f, 20f); q.lineTo(4f, 20f); q.lineTo(4f, 15f); c.drawPath(q, p) }
+            2 -> { q.moveTo(4f, 9f); q.lineTo(9f, 9f); q.lineTo(9f, 4f); q.moveTo(15f, 4f); q.lineTo(15f, 9f); q.lineTo(20f, 9f)
+                q.moveTo(20f, 15f); q.lineTo(15f, 15f); q.lineTo(15f, 20f); q.moveTo(9f, 20f); q.lineTo(9f, 15f); q.lineTo(4f, 15f); c.drawPath(q, p) }
+            3 -> {
+                q.moveTo(4f, 9.5f); q.lineTo(7.5f, 9.5f); q.lineTo(12f, 5.5f); q.lineTo(12f, 18.5f); q.lineTo(7.5f, 14.5f); q.lineTo(4f, 14.5f); q.close(); c.drawPath(q, p)
+                c.drawArc(RectF(8.85f, 8f, 16.85f, 16f), -48.6f, 97.2f, false, p)
+                c.drawArc(RectF(5.4f, 4.5f, 20.4f, 19.5f), -47.2f, 94.4f, false, p)
+            }
+            4 -> { // abrir no app de mapas: seta saindo de uma caixa
+                q.moveTo(14f, 4f); q.lineTo(20f, 4f); q.lineTo(20f, 10f); q.moveTo(20f, 4f); q.lineTo(11f, 13f)
+                q.moveTo(10f, 6f); q.lineTo(5f, 6f); q.lineTo(5f, 19f); q.lineTo(18f, 19f); q.lineTo(18f, 14f); c.drawPath(q, p)
+            }
+        }
+        c.restore()
+    }
+}

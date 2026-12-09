@@ -70,10 +70,11 @@ class OtimizarActivity : Activity() {
         info = TextView(this); info.textSize = 14f; info.setTextColor(Color.parseColor("#5C6B80")); info.setPadding(0, dp(2), 0, dp(6))
         root.addView(info)
         val row = LinearLayout(this)
-        row.addView(btn("Desativar marcados", true) { confirmDisable() })
+        row.addView(btn("Otimizar agora", true) { if (sh()) cleanNow() else autoNow() })
+        row.addView(btn("Desativar marcados") { confirmDisable() })
         row.addView(btn("Desfazer tudo") { undoAll() })
         row.addView(btn("Limpar cache e memória") { cleanNow() })
-        row.addView(btn("Sem Shizuku: guia") { manualGuide() })
+        row.addView(btn("Ajuda manual") { manualGuide() })
         row.addView(btn("Modo essencial", true) { essential() })
         row.addView(btn("Otimização profunda") { deep() })
         row.addView(btn("Memória automática: " + (if (prefs.getBoolean("memguard", false)) "sim" else "não")) { }.also { bb ->
@@ -138,14 +139,51 @@ class OtimizarActivity : Activity() {
         list.adapter = adapter
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
-        if (!ShellAccess.granted()) {
-            ShellAccess.ask()
-            info.text = "Sem Shizuku: toque em um app para abrir a tela dele e desativar à mão, ou veja o botão Sem Shizuku: guia."
-        }
+        if (!sh() && ShellAccess.running()) ShellAccess.ask()
         load()
+        if (!sh()) autoInit()
     }
 
-    override fun onResume() { super.onResume(); if (all.isNotEmpty()) load() }
+    private fun sh() = ShellAccess.granted()
+    private val walk = ArrayDeque<String>()
+    private var walkAct = false
+
+    /** Sem Shizuku: liga a memória automática e faz uma limpeza assim que a tela abre. */
+    private fun autoInit() {
+        val p = getSharedPreferences("painel", MODE_PRIVATE)
+        if (!prefs.getBoolean("autoinit", false)) { p.edit().putBoolean("memguard", true).apply(); prefs.edit().putBoolean("memguard", true).putBoolean("autoinit", true).apply() }
+        autoNow(false)
+    }
+
+    /** Fecha tudo que roda escondido e mostra a memória antes e depois. Funciona sem Shizuku. */
+    private fun autoNow(toast: Boolean = true) {
+        val before = Limpeza.memInfo().first
+        info.text = "Limpando…"
+        Thread {
+            val n = Limpeza.killBackground(this)
+            Thread.sleep(1800)
+            val after = Limpeza.memInfo().first
+            ui.post {
+                if (toast) Toast.makeText(this, "Pronto: $n apps conferidos. Livre: $before → $after MB", Toast.LENGTH_LONG).show()
+                lastAuto = "última limpeza: $before → $after MB livres"
+                updInfo()
+            }
+        }.start()
+    }
+    private var lastAuto = ""
+
+    /** Sem Shizuku: abre a tela de cada app da fila, um depois do outro; você só toca em Desativar e volta. */
+    private fun startWalk(pk: List<String>) {
+        walk.clear(); walk.addAll(pk); walkAct = true; nextWalk()
+    }
+    private fun nextWalk() {
+        val p = walk.removeFirstOrNull()
+        if (p == null) { walkAct = false; Toast.makeText(this, "Fila terminada", Toast.LENGTH_SHORT).show(); return }
+        Toast.makeText(this, "Toque em Desativar e volte (faltam " + walk.size + ")", Toast.LENGTH_SHORT).show()
+        try { startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$p"))) } catch (e: Exception) { nextWalk() }
+    }
+
+    override fun onResume() { super.onResume(); if (all.isNotEmpty()) load(); if (walkAct && walk.isNotEmpty()) ui.postDelayed({ nextWalk() }, 500) else walkAct = false }
 
     private fun starts(p: String, l: List<String>) = l.any { p == it || p.startsWith("$it.") || p.startsWith(it) }
 
@@ -186,7 +224,7 @@ class OtimizarActivity : Activity() {
     private fun applyFilter() {
         view = ArrayList(when (filter) {
             0 -> all.filter { it.tier == 1 && it.enabled }
-            1 -> all.filter { it.mb > 0 && it.enabled }.sortedByDescending { it.mb }
+            1 -> if (sh()) all.filter { it.mb > 0 && it.enabled }.sortedByDescending { it.mb } else all.filter { it.enabled && it.tier != 0 }.sortedBy { it.label.lowercase() }
             2 -> all.filter { it.tier == 3 }
             3 -> all.filter { !it.enabled }
             else -> all
@@ -206,18 +244,23 @@ class OtimizarActivity : Activity() {
     private fun updInfo() {
         val sel = all.filter { it.checked && it.enabled && it.tier != 0 }
         val off = all.count { !it.enabled }
-        if (ShellAccess.granted()) info.text = ram() + " · ${all.size} apps · ${sel.size} marcados (${sel.sumOf { it.mb }} MB em uso) · $off desativados. Nada é apagado: Desfazer tudo reativa."
+        info.text = if (sh()) ram() + " · ${all.size} apps · ${sel.size} marcados (${sel.sumOf { it.mb }} MB em uso) · $off desativados. Nada é apagado: Desfazer tudo reativa."
+        else ram() + " · modo automático (sem Shizuku) · memória automática " + (if (getSharedPreferences("painel", MODE_PRIVATE).getBoolean("memguard", false)) "ligada" else "desligada") + (if (lastAuto.isNotEmpty()) " · $lastAuto" else "")
     }
 
     private fun need(): Boolean {
-        if (ShellAccess.granted()) return true
-        ShellAccess.ask(); Toast.makeText(this, "Ligue o Shizuku e autorize o Painel", Toast.LENGTH_LONG).show(); return false
+        return true
     }
 
     private fun confirmDisable() {
-        if (!need()) return
         val sel = all.filter { it.checked && it.enabled && it.tier != 0 }
         if (sel.isEmpty()) { Toast.makeText(this, "Nada marcado", Toast.LENGTH_SHORT).show(); return }
+        if (!sh()) {
+            AlertDialog.Builder(this).setTitle("Desativar " + sel.size + " apps?")
+                .setMessage("Sem Shizuku o Android pede um toque por app. Vou abrir a tela de cada um em fila: toque em Desativar (ou Forçar parada) e volte. Nada é apagado.")
+                .setPositiveButton("Começar") { _, _ -> startWalk(sel.map { it.pkg }) }.setNegativeButton("Cancelar", null).show()
+            return
+        }
         val risky = sel.count { it.tier == 2 }
         AlertDialog.Builder(this).setTitle("Desativar " + sel.size + " apps?")
             .setMessage("Eles somem do menu e param de rodar. Dá para reativar a qualquer momento em Desfazer tudo." + (if (risky > 0) "\n\nAtenção: $risky são do sistema e desconhecidos. Se algo da multimídia deixar de funcionar, toque em Desfazer tudo." else ""))
@@ -241,7 +284,13 @@ class OtimizarActivity : Activity() {
     }
 
     private fun undoAll() {
-        if (!need()) return
+        if (!sh()) {
+            val dis = all.filter { !it.enabled }.map { it.pkg }
+            if (dis.isEmpty()) { Toast.makeText(this, "Nada para reativar", Toast.LENGTH_SHORT).show(); return }
+            AlertDialog.Builder(this).setTitle("Reativar " + dis.size + " apps?").setMessage("Vou abrir a tela de cada um: toque em Ativar e volte.")
+                .setPositiveButton("Começar") { _, _ -> startWalk(dis) }.setNegativeButton("Cancelar", null).show()
+            return
+        }
         val set = prefs.getStringSet("off", emptySet())!!.toSet()
         val dis = all.filter { !it.enabled }.map { it.pkg }.toSet()
         val todo = (set + dis).toList()
@@ -265,7 +314,7 @@ class OtimizarActivity : Activity() {
     }
 
     private fun cleanNow() {
-        if (!need()) return
+        if (!sh()) { autoNow(); return }
         info.text = "Limpando…"
         Thread {
             ShellAccess.run("pm trim-caches 999G")
@@ -293,12 +342,22 @@ class OtimizarActivity : Activity() {
                 try { startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
                 catch (e: Exception) { try { startActivity(android.content.Intent(android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS)) } catch (e2: Exception) { Toast.makeText(this, "Abra Configurações → Sobre", Toast.LENGTH_LONG).show() } }
             }
-            .setNeutralButton("Lista de apps do Android") { _, _ -> try { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)) } catch (e: Exception) { } }
+            .setNeutralButton("Lista de apps") { _, _ -> try { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)) } catch (e: Exception) { } }
             .setNegativeButton("Fechar", null).show()
     }
 
     private fun essential() {
-        if (!need()) return
+        if (!sh()) {
+            val off = all.filter { it.tier == 1 && it.enabled && !isKeep(it) }
+            AlertDialog.Builder(this).setTitle("Modo essencial (sem Shizuku)")
+                .setMessage("Ficam livres: GPS, Deezer, rádio, avisos do carro, Bluetooth, câmeras e o menu.\n\n• Fecho agora tudo que roda escondido e deixo a memória automática ligada (limpa sozinha quando a RAM baixar).\n• " + off.size + " apps de fábrica sugeridos: abro a tela de cada um para você tocar em Desativar.\n\nO limite de processos e as animações dependem de Shizuku ou do ADB; veja Ajuda manual.")
+                .setPositiveButton("Aplicar") { _, _ ->
+                    getSharedPreferences("painel", MODE_PRIVATE).edit().putBoolean("memguard", true).apply(); prefs.edit().putBoolean("memguard", true).apply()
+                    autoNow()
+                    if (off.isNotEmpty()) startWalk(off.map { it.pkg })
+                }.setNegativeButton("Cancelar", null).show()
+            return
+        }
         val off = all.filter { it.tier == 1 && it.enabled && !isKeep(it) }
         val bg = all.filter { it.tier == 3 && it.enabled && !isKeep(it) }
         val unk = all.count { it.tier == 2 && it.enabled && !isKeep(it) }
@@ -339,7 +398,14 @@ class OtimizarActivity : Activity() {
     private fun g(k: String) = ShellAccess.run("settings get global $k").trim()
 
     private fun deep() {
-        if (!need()) return
+        if (!sh()) {
+            AlertDialog.Builder(this).setTitle("Otimização profunda")
+                .setMessage("Os ajustes profundos (limite de processos, buscas de rede, compilar apps) mudam o sistema e exigem Shizuku ou ADB. Sem eles faço o que o Android permite: fechar o que roda escondido e manter a memória automática ligada.")
+                .setPositiveButton("Fazer agora") { _, _ ->
+                    getSharedPreferences("painel", MODE_PRIVATE).edit().putBoolean("memguard", true).apply(); prefs.edit().putBoolean("memguard", true).apply(); autoNow()
+                }.setNegativeButton("Cancelar", null).show()
+            return
+        }
         val oldProc = ShellAccess.run("device_config get activity_manager max_cached_processes").trim()
         val oldWifi = g("wifi_scan_always_enabled"); val oldBle = g("ble_scan_always_enabled"); val oldNet = g("network_recommendations_enabled")
         val bgApps = all.filter { it.tier == 3 && it.enabled && listOf("music", "spotify", "deezer", "radio", "maps", "waze", "shizuku", "carplay", "claude", "youtube", "navig", "gps", "carlink", "auto").none { w -> it.pkg.contains(w, true) || it.label.contains(w, true) } }
@@ -404,7 +470,14 @@ class OtimizarActivity : Activity() {
     }
 
     private fun toggleAnim() {
-        if (!need()) return
+        if (!sh()) {
+            val fast = prefs.getBoolean("fastanim", false)
+            val v = if (fast) 1.0f else 0.5f
+            val ok = try { for (k in listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")) android.provider.Settings.Global.putFloat(contentResolver, k, v); true } catch (e: Exception) { false }
+            if (ok) { prefs.edit().putBoolean("fastanim", !fast).apply(); Toast.makeText(this, if (fast) "Animações normais" else "Animações 2x mais rápidas", Toast.LENGTH_SHORT).show() }
+            else { Toast.makeText(this, "O Android bloqueia isso sem ADB. Abrindo Opções do desenvolvedor: ponha as 3 escalas em 0,5x", Toast.LENGTH_LONG).show(); manualGuide() }
+            return
+        }
         val fast = prefs.getBoolean("fastanim", false)
         val v = if (fast) "1.0" else "0.5"
         Thread {
