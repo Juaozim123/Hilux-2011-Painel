@@ -2305,7 +2305,31 @@ class MainActivity : Activity() {
         refreshNavSlots()
     }
 
-    private var moveFrom = -1
+    private var editNav = false
+    private var editPill: View? = null
+
+    /** Modo mover: qualquer atalho pode ser arrastado na hora, até tocar em Concluir. */
+    private fun startNavEdit() {
+        editNav = true
+        val pill = text("Concluir", 24, Color.WHITE, true)
+        pill.gravity = Gravity.CENTER
+        pill.background = bg(Color.parseColor("#2F6FC0"), 22)
+        pill.setPadding(d(34), d(10), d(34), d(10))
+        pill.elevation = d(10).toFloat()
+        pill.setOnClickListener { stopNavEdit() }
+        val lp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        lp.bottomMargin = d(NAV + 14)
+        findViewById<ViewGroup>(android.R.id.content).addView(pill, lp)
+        editPill = pill
+        refreshNavSlots()
+        toast("Arraste qualquer atalho para mudar de lugar")
+    }
+
+    private fun stopNavEdit() {
+        editNav = false
+        editPill?.let { (it.parent as? ViewGroup)?.removeView(it) }; editPill = null
+        refreshNavSlots()
+    }
     private val tintCache = HashMap<Drawable, Drawable>()
 
     /** Deixa o ícone de qualquer app no mesmo estilo: dois tons de azul (tingido). */
@@ -2333,7 +2357,7 @@ class MainActivity : Activity() {
     private fun slotMenu(i: Int) {
         AlertDialog.Builder(this).setTitle("Atalho " + (i + 1))
             .setItems(arrayOf("Mover", "Trocar app")) { _, w ->
-                if (w == 0) { moveFrom = i; refreshNavSlots(); toast("Toque no atalho de destino (ou arraste)") }
+                if (w == 0) startNavEdit()
                 else pickNavApp(i)
             }.show()
     }
@@ -2354,9 +2378,9 @@ class MainActivity : Activity() {
                     img.setImageDrawable(a.icon)
                     slot.addView(img, FrameLayout.LayoutParams(d(42), d(42), Gravity.CENTER))
                 }
-                if (moveFrom == i) slot.background = bg(Color.parseColor("#CFE0F7"), 12)
+                if (editNav) slot.background = bg(Color.parseColor("#CFE0F7"), 12)
             } else {
-                slot.background = bg(Color.parseColor("#ECEFF4"), 11)
+                slot.background = bg(Color.parseColor(if (editNav) "#CFE0F7" else "#ECEFF4"), 11)
                 val pl = RailIcon(this, 13)
                 pl.tint = Color.parseColor("#9AA4B5")
                 slot.addView(pl, FrameLayout.LayoutParams(d(26), d(26), Gravity.CENTER))
@@ -2515,7 +2539,7 @@ class MainActivity : Activity() {
             }
             sl.setOnTouchListener { v, e ->
                 when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; fired = false; moved = false; cur = i; v.postDelayed(lp, 380) }
+                    MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; fired = false; moved = false; cur = i; if (editNav) { if (navApp(i) != null) lp.run() } else v.postDelayed(lp, 380) }
                     MotionEvent.ACTION_MOVE -> {
                         if (!fired && (abs(e.rawX - downX) > d(16) || abs(e.rawY - downY) > d(16))) { moved = true; v.removeCallbacks(lp) }
                         val g = ghost
@@ -2542,13 +2566,10 @@ class MainActivity : Activity() {
                         if (fired) {
                             for (s in navSlots) s.alpha = 1f
                             fired = false
-                            if (!dragged && e.actionMasked == MotionEvent.ACTION_UP) slotMenu(i)
+                            if (!editNav && !dragged && e.actionMasked == MotionEvent.ACTION_UP) slotMenu(i)
                         }
                         else if (e.actionMasked == MotionEvent.ACTION_UP && !moved) {
-                            if (moveFrom >= 0) {
-                                val f = moveFrom; moveFrom = -1
-                                if (f != i) swapNav(f, i) else refreshNavSlots()
-                            } else {
+                            if (!editNav) {
                                 val a = navApp(i)
                                 if (a == null) pickNavApp(i) else if (isOwnRadio(a)) openRadio() else AppUtils.launch(this, a)
                             }
