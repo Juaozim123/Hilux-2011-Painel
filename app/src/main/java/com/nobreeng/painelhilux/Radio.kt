@@ -35,6 +35,9 @@ object RadioPlayer {
         private set
     var onChange: (() -> Unit)? = null
     var onChange2: (() -> Unit)? = null
+    /** chamado quando o rádio começa: o Painel pausa o Deezer e outros players */
+    var onStart: (() -> Unit)? = null
+    @Volatile var startedAt = 0L
     private var am: android.media.AudioManager? = null
     private val ui = Handler(Looper.getMainLooper())
     private val focus = android.media.AudioManager.OnAudioFocusChangeListener { f ->
@@ -59,6 +62,8 @@ object RadioPlayer {
     fun play(name: String, u: String) {
         release()
         current = name; url = u; active = true
+        startedAt = android.os.SystemClock.elapsedRealtime()
+        try { onStart?.invoke() } catch (e: Exception) { }
         // pede o som para o rádio: o Deezer e outros pausam sozinhos
         try { am?.requestAudioFocus(focus, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN) } catch (e: Exception) { }
         try {

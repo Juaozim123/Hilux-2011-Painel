@@ -827,7 +827,27 @@ class MainActivity : Activity() {
         RadioPlayer.play(n.name, n.url)
     }
 
+    /** Pausa qualquer outro player que esteja tocando (a última escolha vence). */
+    private fun pauseOthers() {
+        var done = false
+        try {
+            if (listenerOk()) {
+                val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+                for (c in msm.getActiveSessions(ComponentName(this, MusicListener::class.java)))
+                    if (c.playbackState?.state == PlaybackState.STATE_PLAYING) { c.transportControls.pause(); done = true }
+            }
+        } catch (e: Exception) { }
+        if (!done && audio().isMusicActive) sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+    }
+
+    private fun otherPlaying(): Boolean = try {
+        listenerOk() && (getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager)
+            .getActiveSessions(ComponentName(this, MusicListener::class.java)).any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+    } catch (e: Exception) { false }
+
     private fun refreshMusic() {
+        // outro player começou a tocar depois do rádio: ele passa a valer e o rádio para
+        if (RadioPlayer.active && RadioPlayer.playing && SystemClock.elapsedRealtime() - RadioPlayer.startedAt > 3500 && otherPlaying()) RadioPlayer.stop()
         if (RadioPlayer.active) {
             ctrl = null
             val nm = RadioPlayer.current.removePrefix("Sem sinal: ")
@@ -3111,6 +3131,7 @@ class MainActivity : Activity() {
     private fun buildRadioScreen() {
         radioScreen = RadioScreen(this, { d(it) }) { closeRadio() }
         RadioPlayer.init(this)
+        RadioPlayer.onStart = { ui.post { pauseOthers() } }
         RadioPlayer.onChange2 = { ui.post { refreshStates() } }
         radioScreen.visibility = View.GONE
         radioScreen.elevation = d(24).toFloat()
