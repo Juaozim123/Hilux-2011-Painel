@@ -1015,16 +1015,12 @@ class MainActivity : Activity() {
         }
         if (v) {
             place(mapCard, 25, 57, 870, 598)
-            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(478); it.requestLayout() }
-            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(540); it.requestLayout() }
             place(heroCard, 910, 57, 345, 240)
             place(truck, 914, 66, 337, 176)
             place(cpPanel, 910, 57, 345, 240)
             volPanel.visibility = View.GONE
         } else {
             place(mapCard, 25, 57, 738, 598)
-            routeBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(478); it.requestLayout() }
-            etaBar?.let { (it.layoutParams as FrameLayout.LayoutParams).topMargin = d(540); it.requestLayout() }
             place(heroCard, 781, 57, 475, 338)
             place(truck, 785, 84, 467, 250)
             place(cpPanel, 781, 57, 475, 338)
@@ -1375,9 +1371,9 @@ class MainActivity : Activity() {
         val routes = LinearLayout(this)
         routes.gravity = Gravity.CENTER
         fun chip(label: String, key: String?): TextView {
-            val c = text(label, 18, TEXT, true)
-            c.background = bg(Color.parseColor("#F2FFFFFF"), 18)
-            c.setPadding(d(16), d(9), d(16), d(9))
+            val c = text(label, 22, TEXT, true)
+            c.background = bg(Color.parseColor("#F2FFFFFF"), 26)
+            c.setPadding(d(24), d(15), d(24), d(15))
             c.setOnClickListener {
                 routeBar?.visibility = View.GONE
                 val nome = label.drop(2).trim()
@@ -1402,29 +1398,34 @@ class MainActivity : Activity() {
         chip("🔍 Buscar", null)
         routeBar = routes
         routes.visibility = View.GONE
-        card.addView(routes, lp(MATCH, WRAP, 0, d(478)))
+        val rlp = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM); rlp.bottomMargin = d(16); rlp.leftMargin = d(100); rlp.rightMargin = d(90)
+        card.addView(routes, rlp)
 
         // faixa com tempo estimado, trânsito e botões Navegar / limpar
         val eta = LinearLayout(this)
         eta.gravity = Gravity.CENTER_VERTICAL
-        eta.background = bg(Color.parseColor("#F2FFFFFF"), 18)
-        eta.setPadding(d(14), d(6), d(8), d(6))
-        etaText = text("", 18, TEXT, true)
-        eta.addView(etaText)
-        val nav = text("Navegar", 16, Color.WHITE, true)
-        nav.background = bg(ACCENT, 14)
-        nav.setPadding(d(12), d(5), d(12), d(5))
+        eta.background = bg(Color.parseColor("#F2FFFFFF"), 26)
+        eta.setPadding(d(22), d(10), d(12), d(10))
+        etaText = text("", 21, TEXT, true)
+        eta.addView(etaText, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val nav = text("Navegar", 21, Color.WHITE, true)
+        nav.background = bg(ACCENT, 22)
+        nav.minimumHeight = d(56)
+        nav.gravity = Gravity.CENTER
+        nav.setPadding(d(28), d(12), d(28), d(12))
         nav.setOnClickListener { if (routeDest.isNotEmpty()) go(routeDest) }
         val np = LinearLayout.LayoutParams(WRAP, WRAP)
         np.leftMargin = d(10)
         eta.addView(nav, np)
-        val x = text("✕", 20, SUB, true)
-        x.setPadding(d(12), d(2), d(8), d(2))
+        val x = text("✕", 26, SUB, true)
+        x.gravity = Gravity.CENTER
+        x.setPadding(d(18), d(10), d(14), d(10))
         x.setOnClickListener { clearRoute() }
         eta.addView(x)
         eta.visibility = View.GONE
         etaBar = eta
-        card.addView(eta, lp(WRAP, WRAP, d(100), d(540)))
+        val elp = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM); elp.bottomMargin = d(16); elp.leftMargin = d(100); elp.rightMargin = d(90)
+        card.addView(eta, elp)
 
         // arrastar o mapa com o dedo: fica livre por 15 s e volta sozinho para o carro
         val rc = text("◎ Centralizar", 16, Color.WHITE)
