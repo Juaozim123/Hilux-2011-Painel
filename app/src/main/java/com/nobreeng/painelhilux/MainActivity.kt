@@ -1435,7 +1435,7 @@ class MainActivity : Activity() {
         rc.setOnClickListener { recenter() }
         recenterBtn = rc
         val rcp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
-        rcp.topMargin = d(14); rcp.rightMargin = d(14)
+        rcp.topMargin = d(14); rcp.rightMargin = d(74)
         card.addView(rc, rcp)
         var tx = 0f; var ty = 0f; var drag = false
         val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
