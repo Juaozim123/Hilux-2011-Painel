@@ -1526,15 +1526,15 @@ class MainActivity : Activity() {
             bar.addView(f, lp)
             return Pair(f, ic)
         }
-        val rtb = mbtn(0, Color.parseColor("#F2FFFFFF"), TEXT, "Rota") { toggleRouteBar() }
         val eb = mbtn(1, Color.parseColor("#F2FFFFFF"), TEXT, "Expandir") { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
         expBtn = eb.first; expIc = eb.second
+        val rtb = mbtn(0, Color.parseColor("#F2FFFFFF"), TEXT, "Rota") { toggleRouteBar() }
         val gb = mbtn(4, ACCENT, Color.WHITE, "Abrir no Google") { AppUtils.launch(this, navEntry() ?: AppUtils.find(apps, "Maps", "Mapas")) }
         gBtn = gb.first
         navLabel()
-        val bp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
+        val bp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)
         bp.topMargin = d(14)
-        bp.rightMargin = d(14)
+        bp.leftMargin = d(14)
         card.addView(bar, bp)
 
         // atalhos de rota: Casa, Trabalho e Buscar (abrem o Google Maps já com o trânsito)
@@ -1605,8 +1605,8 @@ class MainActivity : Activity() {
         rc.visibility = View.GONE
         rc.setOnClickListener { recenter() }
         recenterBtn = rc
-        val rcp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
-        rcp.topMargin = d(14); rcp.rightMargin = d(90)
+        val rcp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)
+        rcp.topMargin = d(14); rcp.leftMargin = d(90)
         card.addView(rc, rcp)
         var tx = 0f; var ty = 0f; var drag = false
         val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
