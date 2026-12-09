@@ -25,6 +25,7 @@ import android.media.session.PlaybackState
 import android.content.ComponentName
 import android.os.SystemClock
 import android.os.Bundle
+import android.service.notification.NotificationListenerService
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
@@ -348,6 +349,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideBars()
+        if (listenerOk()) try { NotificationListenerService.requestRebind(ComponentName(this, MusicListener::class.java)) } catch (e: Exception) { }
         apps = AppUtils.listApps(this)
         adapter.update(apps)
         startGps()
@@ -874,11 +876,14 @@ class MainActivity : Activity() {
         val c = activeController()
         ctrl = c
         if (c == null) {
-            musicTitle.text = "Música"
-            musicArtist.text = if (listenerOk()) "Nenhum player ativo" else "Toque aqui para liberar a música"
+            val lo = listenerOk()
+            val on = audio().isMusicActive
+            musicTitle.text = if (on) "Tocando agora" else "Música"
+            musicArtist.text = if (lo) (if (on) "Player sem informações" else "Nenhum player ativo") else (if (on) "Toque aqui para ver título e letra" else "Toque aqui para liberar a música")
             musicLyric.text = ""
-            navTitle.text = "Música"
+            navTitle.text = musicTitle.text
             lyricLines = emptyList(); lastTrack = ""
+            if (artKey != "note") { artKey = "note"; musicArt.setImageDrawable(NoteArt()) }
             return
         }
         val md = c.metadata
