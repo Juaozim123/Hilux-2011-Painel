@@ -2355,11 +2355,35 @@ class MainActivity : Activity() {
     }
 
     private fun slotMenu(i: Int) {
-        AlertDialog.Builder(this).setTitle("Atalho " + (i + 1))
-            .setItems(arrayOf("Mover", "Trocar app")) { _, w ->
-                if (w == 0) startNavEdit()
-                else pickNavApp(i)
-            }.show()
+        val host = findViewById<ViewGroup>(android.R.id.content)
+        val scrim = FrameLayout(this)
+        scrim.setOnClickListener { host.removeView(scrim) }
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.background = bg(Color.WHITE, 24)
+        card.elevation = d(14).toFloat()
+        card.setPadding(d(10), d(10), d(10), d(10))
+        fun item(glyph: String, label: String, tint: String, act: () -> Unit) {
+            val r = LinearLayout(this)
+            r.gravity = Gravity.CENTER_VERTICAL
+            r.setPadding(d(10), d(8), d(22), d(8))
+            val g = text(glyph, 26, Color.parseColor(tint), true)
+            g.gravity = Gravity.CENTER
+            g.background = oval(Color.parseColor("#EDF2FA"))
+            r.addView(g, LinearLayout.LayoutParams(d(46), d(46)))
+            val t = text(label, 24, TEXT, true)
+            r.addView(t, LinearLayout.LayoutParams(WRAP, WRAP).also { it.leftMargin = d(16) })
+            r.setOnClickListener { host.removeView(scrim); act() }
+            card.addView(r, LinearLayout.LayoutParams(WRAP, d(62)))
+        }
+        item("✥", "Mover atalhos", "#2F6FC0") { startNavEdit() }
+        item("⇄", "Trocar app", "#2F6FC0") { pickNavApp(i) }
+        val loc = IntArray(2); navSlots[i].getLocationOnScreen(loc)
+        val lp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START)
+        lp.leftMargin = (loc[0] - d(70)).coerceAtLeast(d(12))
+        lp.bottomMargin = d(NAV + 12)
+        scrim.addView(card, lp)
+        host.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
     private fun refreshNavSlots() {
