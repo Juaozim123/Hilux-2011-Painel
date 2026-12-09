@@ -856,7 +856,8 @@ class MainActivity : Activity() {
             val fq = Regex("\\d{2,3}[.,]\\d").find(nm)?.value?.replace(',', '.')
             radioTag.text = if (fq != null) "FM  $fq" else "AO VIVO"
             radioTag.visibility = View.VISIBLE
-            (musicFill.parent as? View)?.visibility = View.INVISIBLE
+            (musicFill.parent as? View)?.visibility = View.GONE
+            musicLyric.visibility = View.GONE
             musicLyric.text = ""
             navTitle.text = nm
             navSub.text = musicArtist.text
@@ -869,6 +870,7 @@ class MainActivity : Activity() {
         if (artKey == "radio") artKey = ""
         radioTag.visibility = View.GONE
         (musicFill.parent as? View)?.visibility = View.VISIBLE
+        musicLyric.visibility = View.VISIBLE
         val c = activeController()
         ctrl = c
         if (c == null) {
@@ -1929,6 +1931,13 @@ class MainActivity : Activity() {
         col.addView(musicTitle)
         col.addView(musicArtist)
         col.addView(musicLyric)
+        radioTag = text("", 13, Color.parseColor("#B8700F"), true)
+        radioTag.gravity = Gravity.CENTER
+        radioTag.letterSpacing = 0.12f
+        radioTag.background = bg(Color.parseColor("#FFF3E2"), 10)
+        radioTag.setPadding(d(14), d(1), d(14), d(1))
+        radioTag.visibility = View.GONE
+        col.addView(radioTag, LinearLayout.LayoutParams(WRAP, d(22)).also { it.topMargin = d(8) })
         val prog = FrameLayout(this)
         prog.background = bg(Color.parseColor("#DCE4F2"), 4)
         musicFill = View(this)
@@ -1981,13 +1990,7 @@ class MainActivity : Activity() {
         row.addView(modeBtn, LinearLayout.LayoutParams(d(54), d(54)))
         musicRow = row
         card.addView(row, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        radioTag = text("", 13, Color.parseColor("#B8700F"), true)
-        radioTag.gravity = Gravity.CENTER
-        radioTag.letterSpacing = 0.12f
-        radioTag.background = bg(Color.parseColor("#FFF3E2"), 10)
-        radioTag.setPadding(d(14), d(2), d(14), d(2))
-        radioTag.visibility = View.GONE
-        card.addView(radioTag, LinearLayout.LayoutParams(WRAP, d(22)).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.bottomMargin = d(8) })
+
         clipRound(card, 30)
         musicCard = card
         root.addView(card, pv(769, 378, 435, 222))
