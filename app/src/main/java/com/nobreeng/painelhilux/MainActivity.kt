@@ -125,12 +125,49 @@ class MainActivity : Activity() {
         mv.controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
     }
     private var lastLoc: Location? = null
+
+    // movimento suave: entre um GPS e outro (1x por segundo) o mapa avança sozinho pela velocidade e rumo
+    private var dispHeading = 0f
+    private var fixAt = 0L
+    private val frame = object : Runnable {
+        override fun run() {
+            val l = lastLoc
+            val mv = osm
+            if (l != null && mv != null && !RouteOverlay.paused && mv.visibility == View.VISIBLE) {
+                val now = SystemClock.elapsedRealtime()
+                var df = mapHeading - dispHeading
+                while (df > 180) df -= 360
+                while (df < -180) df += 360
+                dispHeading = if (Math.abs(df) < 0.4f) mapHeading else (dispHeading + df * 0.18f + 360f) % 360f
+                val moving = l.speed * 3.6f >= 3f
+                if (moving || Math.abs(df) >= 0.4f) {
+                    var dt = (now - fixAt) / 1000.0
+                    if (dt > 2.5) dt = 2.5
+                    val v = if (moving) l.speed.toDouble() else 0.0
+                    val b = Math.toRadians((if (l.hasBearing()) l.bearing else dispHeading).toDouble())
+                    val kx = 111320.0 * Math.cos(Math.toRadians(l.latitude))
+                    val lat = l.latitude + v * dt * Math.cos(b) / 110540.0
+                    val lon = l.longitude + v * dt * Math.sin(b) / kx
+                    mv.mapOrientation = -dispHeading
+                    if (now >= freeUntil) centerAt(lat, lon, mv)
+                }
+            }
+            ui.postDelayed(this, 40)
+        }
+    }
+    private fun centerAt(lat: Double, lon: Double, mv: org.osmdroid.views.MapView) {
+        val mpp = 156543.03392 * Math.cos(Math.toRadians(lat)) / Math.pow(2.0, mv.zoomLevelDouble)
+        val dist = (CAR_Y - 0.5) * mv.height * mpp
+        val h = Math.toRadians(dispHeading.toDouble())
+        mv.controller.setCenter(org.osmdroid.util.GeoPoint(lat + dist * Math.cos(h) / 110540.0, lon + dist * Math.sin(h) / (111320.0 * Math.cos(Math.toRadians(lat)))))
+    }
     private var alertStep = 0
     private val ui = Handler(Looper.getMainLooper())
     private var netBusy = false
     private val locListener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
             lastLoc = l
+            fixAt = SystemClock.elapsedRealtime()
             speedTv.text = (l.speed * 3.6f).toInt().toString()
             val kmhNow = l.speed * 3.6f
             // limite de velocidade da via (OpenStreetMap)
@@ -166,14 +203,13 @@ class MainActivity : Activity() {
                 while (diff < -180) diff += 360
                 if (Math.abs(diff) > 4f) mapHeading = (mapHeading + diff * 0.5f + 360f) % 360f
             }
-            osm?.mapOrientation = -mapHeading
             mapCar?.update(true, l.speed * 3.6f, 0f)
             osm?.let {
                 // zoom dinâmico: parado/devagar bem perto (vê as entradas de pista), rápido mais aberto
                 val kmh = l.speed * 3.6f
                 val z = if (kmh < 25) 18.0 else if (kmh < 55) 17.0 else if (kmh < 90) 16.0 else 15.0
                 if (!osmFixed || (z != mapZoom && Math.abs(kmh - zoomKmh) > 6)) { it.controller.setZoom(z); mapZoom = z; zoomKmh = kmh; osmFixed = true }
-                if (SystemClock.elapsedRealtime() >= freeUntil) centerCar(l)
+                if (SystemClock.elapsedRealtime() >= freeUntil && l.speed * 3.6f < 3f) centerCar(l)
             }
         }
         override fun onProviderEnabled(provider: String) {}
@@ -249,6 +285,9 @@ class MainActivity : Activity() {
         applyCards()
         ui.postDelayed(updRun, 30000)
         startPush()
+        ui.post(frame)
+        // lembra o último lugar: o mapa já abre onde o carro estava
+        ui.postDelayed(object : Runnable { override fun run() { lastLoc?.let { prefs.edit().putFloat("lastlat", it.latitude.toFloat()).putFloat("lastlon", it.longitude.toFloat()).apply() }; ui.postDelayed(this, 30000) } }, 30000)
         startPhoneWatch()
         ui.postDelayed(memRun, 60000)
         // rota ativa continua salva: ao ligar o carro ela volta sozinha assim que o GPS pegar
@@ -989,7 +1028,8 @@ class MainActivity : Activity() {
             place(cpPanel, 781, 57, 475, 338)
         }
         applyCards()
-        expBtn.text = if (v) "⤡ Recolher" else "⤢ Expandir"
+        expBtn.text = if (v) "⤡" else "⤢"
+        expBtn.contentDescription = if (v) "Recolher" else "Expandir"
     }
 
     private fun vis(key: String, def: Boolean = true) = if (prefs.getBoolean(key, def)) View.VISIBLE else View.GONE
@@ -1285,14 +1325,21 @@ class MainActivity : Activity() {
         try {
             val cfg = org.osmdroid.config.Configuration.getInstance()
             cfg.userAgentValue = packageName
-            cfg.osmdroidBasePath = java.io.File(cacheDir, "osm")
-            cfg.osmdroidTileCache = java.io.File(cacheDir, "osm/tiles")
+            cfg.osmdroidBasePath = java.io.File(filesDir, "osm")
+            cfg.osmdroidTileCache = java.io.File(filesDir, "osm/tiles")
             val mv = StaticMap(this)
             mv.setTileSource(org.osmdroid.tileprovider.tilesource.TileSourceFactory.MAPNIK)
             mv.setMultiTouchControls(false)
             mv.zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             mv.controller.setZoom(16.0)
-            mv.controller.setCenter(org.osmdroid.util.GeoPoint(-3.7319, -38.5267))
+            cfg.tileFileSystemCacheMaxBytes = 500L * 1024 * 1024
+            cfg.tileFileSystemCacheTrimBytes = 400L * 1024 * 1024
+            cfg.tileDownloadThreads = 6
+            cfg.tileFileSystemThreads = 4
+            cfg.expirationOverrideDuration = 7L * 24 * 3600 * 1000
+            mv.isTilesScaledToDpi = false
+            val sla = prefs.getFloat("lastlat", -3.7319f).toDouble(); val slo = prefs.getFloat("lastlon", -38.5267f).toDouble()
+            mv.controller.setCenter(org.osmdroid.util.GeoPoint(sla, slo))
             card.addView(mv, FrameLayout.LayoutParams(MATCH, MATCH))
             osm = mv
             mapCar!!.overlay = true
@@ -1301,23 +1348,30 @@ class MainActivity : Activity() {
 
         val bar = LinearLayout(this)
         bar.gravity = Gravity.START
-        expBtn = text("⤢ Expandir", 16, TEXT)
+        expBtn = text("⤢", 24, TEXT)
+        expBtn.gravity = Gravity.CENTER
+        expBtn.minimumWidth = d(52)
         expBtn.background = bg(Color.WHITE, 22)
         expBtn.elevation = d(3).toFloat()
-        expBtn.setPadding(d(16), d(8), d(16), d(8))
+        expBtn.setPadding(d(10), d(6), d(10), d(6))
         expBtn.setOnClickListener { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
-        val g = text("Abrir no Google", 16, Color.WHITE)
+        val g = text("↗", 24, Color.WHITE)
+        g.gravity = Gravity.CENTER
+        g.minimumWidth = d(52)
         g.background = bg(ACCENT, 22)
-        g.setPadding(d(16), d(8), d(16), d(8))
+        g.setPadding(d(10), d(6), d(10), d(6))
         gBtn = g
         g.setOnClickListener { AppUtils.launch(this, navEntry() ?: AppUtils.find(apps, "Maps", "Mapas")) }
         navLabel()
         val gp = LinearLayout.LayoutParams(WRAP, WRAP)
         gp.leftMargin = d(8)
-        val rt = text("🧭 Rota", 16, TEXT)
+        val rt = text("🧭", 24, TEXT)
+        rt.gravity = Gravity.CENTER
+        rt.minimumWidth = d(52)
+        rt.contentDescription = "Rota"
         rt.background = bg(Color.WHITE, 22)
         rt.elevation = d(3).toFloat()
-        rt.setPadding(d(16), d(8), d(16), d(8))
+        rt.setPadding(d(10), d(6), d(10), d(6))
         rt.setOnClickListener { toggleRouteBar() }
         val rp = LinearLayout.LayoutParams(WRAP, WRAP)
         rp.rightMargin = d(8)
@@ -1502,7 +1556,7 @@ class MainActivity : Activity() {
         val p = prefs.getString("navapp", "") ?: ""
         return if (p.isEmpty()) null else apps.firstOrNull { it.pkg == p }
     }
-    private fun navLabel() { gBtn?.text = "Abrir no " + (navEntry()?.label ?: "Google").take(14) }
+    private fun navLabel() { gBtn?.contentDescription = "Abrir no " + (navEntry()?.label ?: "Google") }
     private fun pickNavApp() {
         val c = apps.filter { it.pkg in navKnown || it.label.contains("Waze", true) || it.label.contains("Maps", true) || it.label.contains("Mapa", true) || it.label.contains("Navega", true) || it.label.contains("GPS", true) }.distinctBy { it.pkg }
         val names = ArrayList<String>(); names.add("Google Maps (padrão)")

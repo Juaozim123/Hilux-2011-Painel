@@ -73,6 +73,7 @@ class OtimizarActivity : Activity() {
         row.addView(btn("Desativar marcados", true) { confirmDisable() })
         row.addView(btn("Desfazer tudo") { undoAll() })
         row.addView(btn("Limpar cache e memória") { cleanNow() })
+        row.addView(btn("Sem Shizuku: guia") { manualGuide() })
         row.addView(btn("Modo essencial", true) { essential() })
         row.addView(btn("Otimização profunda") { deep() })
         row.addView(btn("Memória automática: " + (if (prefs.getBoolean("memguard", false)) "sim" else "não")) { }.also { bb ->
@@ -126,6 +127,9 @@ class OtimizarActivity : Activity() {
                 tag.text = txt + (if (it.mb > 0) "\n" + it.mb + " MB" else ""); tag.setTextColor(Color.parseColor(c))
                 r.addView(tag)
                 val w = FrameLayout(this@OtimizarActivity); w.addView(r)
+                if (it.tier != 0) r.setOnClickListener { _ ->
+                    try { startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + it.pkg))) } catch (e: Exception) { }
+                }
                 w.setPadding(0, dp(3), 0, dp(3))
                 w.layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(76))
                 return w
@@ -136,7 +140,7 @@ class OtimizarActivity : Activity() {
         setContentView(root)
         if (!ShellAccess.granted()) {
             ShellAccess.ask()
-            info.text = "Ligue o app Shizuku e autorize o Painel para poder desativar apps. Enquanto isso você já vê a lista."
+            info.text = "Sem Shizuku: toque em um app para abrir a tela dele e desativar à mão, ou veja o botão Sem Shizuku: guia."
         }
         load()
     }
@@ -274,6 +278,25 @@ class OtimizarActivity : Activity() {
     private fun isKeep(i: Item): Boolean { val s = (i.pkg + " " + i.label).lowercase(); return i.tier == 0 || keep.any { s.contains(it) } }
 
     /** Modo essencial: só GPS, Deezer, rádio, avisos do carro e o menu ficam à vontade. O resto não roda escondido. */
+    /** Caminho sem Shizuku: tudo feito pelas telas do próprio Android. */
+    private fun manualGuide() {
+        val dev = try { android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1 } catch (e: Exception) { false }
+        val msg = "Sem o Shizuku o painel não consegue desativar apps sozinho, mas o Android permite fazer o essencial à mão:\n\n" +
+            "1. Toque em qualquer app da lista: abre a tela dele. Use Desativar (apps de fábrica), Forçar parada, Armazenamento → Limpar cache e, se existir, Bateria → Restringir (não deixa rodar escondido).\n\n" +
+            "2. Opções do desenvolvedor" + (if (dev) " (já estão ligadas)" else " (toque 7 vezes em Número da versão, em Sobre)") + ":\n" +
+            "• Limite de processos em segundo plano → no máximo 2 ou 3 processos\n" +
+            "• Escala de animação da janela, de transição e de duração → 0,5x\n" +
+            "• Serviços em execução → pare o que não for do carro, do GPS, do Deezer ou do rádio\n\n" +
+            "3. Configurações → Apps → Todos: desative as sugestões marcadas em azul na lista."
+        AlertDialog.Builder(this).setTitle("Otimizar sem Shizuku").setMessage(msg)
+            .setPositiveButton("Opções do desenvolvedor") { _, _ ->
+                try { startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                catch (e: Exception) { try { startActivity(android.content.Intent(android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS)) } catch (e2: Exception) { Toast.makeText(this, "Abra Configurações → Sobre", Toast.LENGTH_LONG).show() } }
+            }
+            .setNeutralButton("Lista de apps do Android") { _, _ -> try { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)) } catch (e: Exception) { } }
+            .setNegativeButton("Fechar", null).show()
+    }
+
     private fun essential() {
         if (!need()) return
         val off = all.filter { it.tier == 1 && it.enabled && !isKeep(it) }
