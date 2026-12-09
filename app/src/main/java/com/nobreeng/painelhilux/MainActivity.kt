@@ -1354,9 +1354,9 @@ class MainActivity : Activity() {
             val ic = MapIcon(this, kind); ic.tint = tint
             val f = FrameLayout(this)
             f.background = oval(fill); f.elevation = d(3).toFloat(); f.contentDescription = cd
-            f.addView(ic, FrameLayout.LayoutParams(d(24), d(24), Gravity.CENTER))
+            f.addView(ic, FrameLayout.LayoutParams(d(30), d(30), Gravity.CENTER))
             f.setOnClickListener { act() }
-            val lp = LinearLayout.LayoutParams(d(48), d(48)); lp.bottomMargin = d(10)
+            val lp = LinearLayout.LayoutParams(d(64), d(64)); lp.bottomMargin = d(10)
             bar.addView(f, lp)
             return Pair(f, ic)
         }
@@ -1435,7 +1435,7 @@ class MainActivity : Activity() {
         rc.setOnClickListener { recenter() }
         recenterBtn = rc
         val rcp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
-        rcp.topMargin = d(14); rcp.rightMargin = d(74)
+        rcp.topMargin = d(14); rcp.rightMargin = d(90)
         card.addView(rc, rcp)
         var tx = 0f; var ty = 0f; var drag = false
         val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
