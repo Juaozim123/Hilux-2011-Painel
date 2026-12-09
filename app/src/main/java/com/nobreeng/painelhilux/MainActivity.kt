@@ -1556,7 +1556,7 @@ class MainActivity : Activity() {
         val eb = mbtn(1, Color.parseColor("#F2FFFFFF"), TEXT, "Expandir") { if (autoBig && mapExpanded) userOverride = true; autoBig = false; setExpanded(!mapExpanded) }
         expBtn = eb.first; expIc = eb.second
         val rtb = mbtn(0, Color.parseColor("#F2FFFFFF"), TEXT, "Rota") { toggleRouteBar() }
-        val gb = mbtn(4, ACCENT, Color.WHITE, "Abrir no Google") { AppUtils.launch(this, navEntry() ?: AppUtils.find(apps, "Maps", "Mapas")) }
+        val gb = mbtn(4, ACCENT, Color.WHITE, "Abrir no Google") { val ne = navEntry(); if (ne != null) launchPkg(ne.pkg) else launchPkg("com.google.android.apps.maps") }
         gBtn = gb.first
         navLabel()
         val bp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)
@@ -1749,10 +1749,19 @@ class MainActivity : Activity() {
         c.filter { it.pkg != "com.google.android.apps.maps" }.forEach { names.add(it.label) }
         val list = ArrayList<AppEntry?>(); list.add(null)
         c.filter { it.pkg != "com.google.android.apps.maps" }.forEach { list.add(it) }
+        val win = prefs.getBoolean("mapwin", false)
+        names.add(if (win) "Janela sobre o cartão: LIGADA (tocar desliga)" else "Janela sobre o cartão (experimental)")
+        names.add("Como ativar as janelas livres")
         AlertDialog.Builder(this).setTitle("Abrir o mapa com…")
             .setItems(names.toTypedArray()) { _, i ->
-                prefs.edit().putString("navapp", list[i]?.pkg ?: "").apply()
-                navLabel(); toast(if (list[i] == null) "Google Maps" else list[i]!!.label)
+                when {
+                    i == list.size -> { prefs.edit().putBoolean("mapwin", !win).apply(); toast(if (!win) "Ligado: o ↗ abre o app dentro do cartão, se o Android permitir" else "Desligado") }
+                    i == list.size + 1 -> AlertDialog.Builder(this).setTitle("Janelas livres")
+                        .setMessage("Para o app abrir dentro do cartão o Android precisa de janelas livres:\n\n1. Opções do desenvolvedor → ligue \"Ativar janelas de forma livre\" e \"Forçar atividades a serem redimensionáveis\".\n2. Reinicie a multimídia.\n3. Aqui, ligue \"Janela sobre o cartão\" e toque no ↗.\n\nÉ experimental: se a unidade não suportar, o app abre em tela cheia como antes.")
+                        .setPositiveButton("Opções do desenvolvedor") { _, _ -> try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) } catch (e: Exception) { toast("Abra Ajustes > Sobre e toque 7x em Número da versão") } }
+                        .setNegativeButton("Fechar", null).show()
+                    else -> { prefs.edit().putString("navapp", list[i]?.pkg ?: "").apply(); navLabel(); toast(if (list[i] == null) "Google Maps" else list[i]!!.label) }
+                }
             }.setNegativeButton("Fechar", null).show()
     }
 
@@ -1797,24 +1806,43 @@ class MainActivity : Activity() {
     }
 
     // abre a rota no Google Maps (mostra o trânsito em tempo real)
+    /** Janela sobre o cartão do mapa (precisa de "janelas de forma livre" ligadas no Android). */
+    private fun startMap(i: Intent) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (prefs.getBoolean("mapwin", false)) {
+            try {
+                val r = Rect(); mapCard.getGlobalVisibleRect(r)
+                val o = android.app.ActivityOptions.makeBasic().setLaunchBounds(r)
+                try { android.app.ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 5) } catch (e: Throwable) { }
+                startActivity(i, o.toBundle()); return
+            } catch (e: Exception) { }
+        }
+        startActivity(i)
+    }
+
+    private fun launchPkg(pkg: String) {
+        val i = packageManager.getLaunchIntentForPackage(pkg)
+        if (i == null) toast("App não encontrado") else startMap(i)
+    }
+
     private fun go(dest: String) {
         val ne = navEntry()
         if (ne != null) {
             val u = if (ne.pkg == "com.waze") "waze://?q=" + Uri.encode(dest) + "&navigate=yes" else "geo:0,0?q=" + Uri.encode(dest)
             try {
                 val w = Intent(Intent.ACTION_VIEW, Uri.parse(u)); w.setPackage(ne.pkg); w.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(w); return
-            } catch (e: Exception) { AppUtils.launch(this, ne); return }
+                startMap(w); return
+            } catch (e: Exception) { launchPkg(ne.pkg); return }
         }
         val uri = Uri.parse("google.navigation:q=" + Uri.encode(dest) + "&mode=d")
         val i = Intent(Intent.ACTION_VIEW, uri)
         i.setPackage("com.google.android.apps.maps")
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try { startActivity(i); return } catch (e: Exception) { }
+        try { startMap(i); return } catch (e: Exception) { }
         try {
             val j = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(dest)))
             j.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(j)
+            startMap(j)
         } catch (e: Exception) { toast("Google Maps não encontrado") }
     }
 
