@@ -370,8 +370,126 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (qsOv != null) { closeQs(); return }
         if (setOpen) closeSettingsScreen() else if (drawerOpen) closeDrawer()
         // launcher: não fecha
+    }
+
+    // ---------- puxar de cima: central rápida do Painel (no lugar da cortina preta do Android) ----------
+    private var topDrag = false
+    private var qsOv: FrameLayout? = null
+
+    private fun collapseSystem() {
+        try {
+            val sb = getSystemService("statusbar")
+            val c = Class.forName("android.app.StatusBarManager")
+            try { c.getMethod("collapsePanels").invoke(sb) } catch (e: Exception) { c.getMethod("collapse").invoke(sb) }
+        } catch (e: Throwable) { }
+        try { sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)) } catch (e: Exception) { }
+    }
+
+    private fun closeQs() {
+        val ov = qsOv ?: return
+        qsOv = null
+        val panel = ov.getChildAt(0)
+        panel.animate().translationY(-panel.height.toFloat() - d(20)).setDuration(180).withEndAction { (ov.parent as? ViewGroup)?.removeView(ov) }.start()
+        ov.animate().alpha(0f).setDuration(180).start()
+    }
+
+    private fun openQs() {
+        if (qsOv != null) return
+        val host = findViewById<ViewGroup>(android.R.id.content)
+        val ov = FrameLayout(this)
+        ov.setBackgroundColor(Color.parseColor("#80101826"))
+        ov.isClickable = true
+        ov.setOnClickListener { closeQs() }
+        val panel = LinearLayout(this)
+        panel.orientation = LinearLayout.VERTICAL
+        val gd = GradientDrawable(); gd.setColor(Color.WHITE)
+        val r = d(30).toFloat(); gd.cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+        panel.background = gd
+        panel.elevation = d(12).toFloat()
+        panel.setPadding(d(30), d(24), d(30), d(18))
+        panel.isClickable = true
+
+        // cabeçalho: hora, data e fechar
+        val head = LinearLayout(this); head.gravity = Gravity.CENTER_VERTICAL
+        val clk = android.widget.TextClock(this)
+        clk.format24Hour = "HH:mm"; clk.format12Hour = "HH:mm"; clk.textSize = 34f; clk.setTypeface(null, Typeface.BOLD); clk.setTextColor(TEXT)
+        head.addView(clk)
+        val dt = text("", 20, SUB)
+        dt.text = java.text.SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).format(java.util.Date()).replaceFirstChar { it.uppercase() }
+        head.addView(dt, LinearLayout.LayoutParams(0, WRAP, 1f).also { it.leftMargin = d(18) })
+        val cl = text("Fechar ︿", 20, SUB, true)
+        cl.setPadding(d(16), d(10), d(16), d(10))
+        cl.setOnClickListener { closeQs() }
+        head.addView(cl)
+        panel.addView(head)
+
+        // atalhos grandes (alvos fáceis de tocar com o carro andando)
+        val tiles = LinearLayout(this); tiles.gravity = Gravity.CENTER
+        fun tile(kind: Int, label: String, act: () -> Unit) {
+            val t = LinearLayout(this); t.orientation = LinearLayout.VERTICAL; t.gravity = Gravity.CENTER
+            t.background = bg(Color.parseColor("#EEF2F9"), 24)
+            val ic = RailIcon(this, kind); ic.tint = ACCENT
+            t.addView(ic, LinearLayout.LayoutParams(d(36), d(36)))
+            val tx = text(label, 18, TEXT, true); tx.gravity = Gravity.CENTER
+            t.addView(tx, LinearLayout.LayoutParams(WRAP, WRAP).also { it.topMargin = d(6) })
+            t.setOnClickListener { act() }
+            tiles.addView(t, LinearLayout.LayoutParams(0, d(104), 1f).also { it.leftMargin = d(6); it.rightMargin = d(6) })
+        }
+        tile(5, "Wi-Fi") { closeQs(); openSettings(Settings.ACTION_WIFI_SETTINGS) }
+        tile(9, "Bluetooth") { closeQs(); openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
+        tile(19, if (isNight) "Dia" else "Noite") {
+            val nx = if (isNight) "Dia" else "Noite"
+            prefs.edit().putString("daynight", nx).apply(); applyDayNight(); toast("Modo " + nx.lowercase()); closeQs()
+        }
+        tile(12, "Apps") { closeQs(); openDrawer() }
+        tile(1, "Ajustes") { closeQs(); openSettingsScreen() }
+        panel.addView(tiles, LinearLayout.LayoutParams(MATCH, WRAP).also { it.topMargin = d(16) })
+
+        fun slider(label: String, minus: () -> Unit, plus: () -> Unit) {
+            val row = LinearLayout(this); row.gravity = Gravity.CENTER_VERTICAL
+            row.addView(text(label, 22, TEXT, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+            row.addView(roundBtn("−", 56, false) { minus() })
+            row.addView(roundBtn("+", 56, true) { plus() })
+            panel.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).also { it.topMargin = d(12) })
+        }
+        slider("Volume", { changeVol(false) }, { changeVol(true) })
+        slider("Brilho", { changeBright(-30) }, { changeBright(30) })
+
+        // atalhos em texto
+        val row2 = LinearLayout(this); row2.gravity = Gravity.CENTER
+        fun pill(label: String, act: () -> Unit) {
+            val p = text(label, 19, TEXT, true); p.gravity = Gravity.CENTER
+            p.background = bg(Color.parseColor("#EEF2F9"), 22)
+            p.setPadding(d(20), d(14), d(20), d(14))
+            p.setOnClickListener { act() }
+            row2.addView(p, LinearLayout.LayoutParams(0, WRAP, 1f).also { it.leftMargin = d(5); it.rightMargin = d(5) })
+        }
+        pill("Hotspot") { closeQs(); openTether() }
+        pill("Equalizador") { closeQs(); AppUtils.launch(this, AppUtils.find(apps, "Dsp")) }
+        pill("Carro") { closeQs(); AppUtils.launch(this, AppUtils.find(apps, "Car Settings")) }
+        pill("Diagnóstico") { closeQs(); startActivity(Intent(this, DiagActivity::class.java)) }
+        panel.addView(row2, LinearLayout.LayoutParams(MATCH, WRAP).also { it.topMargin = d(14) })
+
+        // arrastar para cima fecha
+        var y0 = 0f
+        panel.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { y0 = e.rawY; false }
+                MotionEvent.ACTION_UP -> { if (e.rawY - y0 < -d(50)) closeQs(); false }
+                else -> false
+            }
+        }
+        ov.addView(panel, FrameLayout.LayoutParams(d(1000), WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        host.addView(ov, ViewGroup.LayoutParams(MATCH, MATCH))
+        qsOv = ov
+        panel.translationY = -d(520).toFloat()
+        ov.alpha = 0f
+        panel.animate().translationY(0f).setDuration(200).start()
+        ov.animate().alpha(1f).setDuration(200).start()
+        collapseSystem()
     }
 
     // ---------- gestos: deslizar para a esquerda abre a tela de apps ----------
@@ -381,8 +499,17 @@ class MainActivity : Activity() {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.rawX
                 downY = ev.rawY
+                topDrag = ev.rawY < d(46) && qsOv == null
                 skipSwipe = !drawerOpen && truck.hasFrames() &&
                     truck.visibility == View.VISIBLE && inView(truck, ev.rawX, ev.rawY)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (topDrag && ev.rawY - downY > d(40)) {
+                    topDrag = false
+                    openQs()
+                    for (t in longArrayOf(60, 200, 450, 900)) ui.postDelayed({ collapseSystem() }, t)
+                    return true
+                }
             }
             MotionEvent.ACTION_UP -> {
                 val ddy = ev.rawY - downY
@@ -704,7 +831,7 @@ class MainActivity : Activity() {
                 val uri = md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI) ?: md?.getString(MediaMetadata.METADATA_KEY_ART_URI) ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
                 if (uri != null) try { contentResolver.openInputStream(Uri.parse(uri))?.use { bmp = android.graphics.BitmapFactory.decodeStream(it) } } catch (e: Exception) { }
             }
-            if (bmp != null) musicArt.setImageBitmap(bmp) else musicArt.setImageDrawable(null)
+            if (bmp != null) musicArt.setImageBitmap(bmp) else musicArt.setImageDrawable(NoteArt())
         }
         if (key != lastTrack) {
             lastTrack = key
@@ -1718,6 +1845,7 @@ class MainActivity : Activity() {
         col.addView(prog, LinearLayout.LayoutParams(MATCH, d(7)).also { it.topMargin = d(12) })
         musicArt = ImageView(this)
         musicArt.scaleType = ImageView.ScaleType.CENTER_CROP
+        musicArt.setImageDrawable(NoteArt())
         musicArt.background = bg(Color.parseColor("#DCE4F2"), 20)
         musicArt.clipToOutline = true
         musicArt.outlineProvider = object : android.view.ViewOutlineProvider() {

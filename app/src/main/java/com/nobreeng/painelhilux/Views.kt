@@ -687,3 +687,25 @@ class MapIcon(ctx: Context, var kind: Int) : View(ctx) {
         c.restore()
     }
 }
+
+
+/** Quadradinho da música quando não há capa: degradê suave com uma nota musical no mesmo traço dos outros ícones. */
+class NoteArt : android.graphics.drawable.Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun draw(c: Canvas) {
+        val b = bounds
+        p.style = Paint.Style.FILL
+        p.shader = LinearGradient(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), Color.parseColor("#EAF0FA"), Color.parseColor("#C9D8EF"), Shader.TileMode.CLAMP)
+        c.drawRect(b, p); p.shader = null
+        val sz = Math.min(b.width(), b.height()) * 0.46f
+        c.save(); c.translate(b.exactCenterX() - sz / 2f, b.exactCenterY() - sz / 2f); c.scale(sz / 24f, sz / 24f)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1.7f; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND; p.color = Color.parseColor("#2F6FC0")
+        val q = Path(); q.moveTo(9.2f, 17.5f); q.lineTo(9.2f, 6.5f); q.lineTo(19.2f, 4.2f); q.lineTo(19.2f, 15.5f)
+        c.drawPath(q, p); c.drawCircle(6.8f, 17.5f, 2.4f, p); c.drawCircle(16.8f, 15.5f, 2.4f, p)
+        p.strokeWidth = 1.5f; c.drawLine(9.2f, 10.2f, 19.2f, 7.9f, p)
+        c.restore()
+    }
+    override fun setAlpha(a: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity() = android.graphics.PixelFormat.OPAQUE
+}
