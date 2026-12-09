@@ -679,6 +679,8 @@ class MapIcon(ctx: Context, var kind: Int) : View(ctx) {
                 c.drawArc(RectF(8.85f, 8f, 16.85f, 16f), -48.6f, 97.2f, false, p)
                 c.drawArc(RectF(5.4f, 4.5f, 20.4f, 19.5f), -47.2f, 94.4f, false, p)
             }
+            5 -> drawNote(c, p)
+            6 -> drawRadio(c, p)
             4 -> { // abrir no app de mapas: seta saindo de uma caixa
                 q.moveTo(14f, 4f); q.lineTo(20f, 4f); q.lineTo(20f, 10f); q.moveTo(20f, 4f); q.lineTo(11f, 13f)
                 q.moveTo(10f, 6f); q.lineTo(5f, 6f); q.lineTo(5f, 19f); q.lineTo(18f, 19f); q.lineTo(18f, 14f); c.drawPath(q, p)
@@ -690,6 +692,40 @@ class MapIcon(ctx: Context, var kind: Int) : View(ctx) {
 
 
 /** Quadradinho da música quando não há capa: degradê suave com uma nota musical no mesmo traço dos outros ícones. */
+/** Nota musical na grade 24x24 (traço já configurado no Paint). */
+fun drawNote(c: Canvas, p: Paint) {
+    val q = Path(); q.moveTo(9.2f, 17.5f); q.lineTo(9.2f, 6.5f); q.lineTo(19.2f, 4.2f); q.lineTo(19.2f, 15.5f)
+    c.drawPath(q, p); c.drawCircle(6.8f, 17.5f, 2.4f, p); c.drawCircle(16.8f, 15.5f, 2.4f, p)
+    val w = p.strokeWidth; p.strokeWidth = w * 0.88f; c.drawLine(9.2f, 10.2f, 19.2f, 7.9f, p); p.strokeWidth = w
+}
+
+/** Rádio na grade 24x24: caixa, antena, mostrador e dois filetes. */
+fun drawRadio(c: Canvas, p: Paint) {
+    c.drawRoundRect(RectF(3f, 8.5f, 21f, 20f), 3.2f, 3.2f, p)
+    val q = Path(); q.moveTo(7.5f, 8.5f); q.lineTo(17f, 4f)
+    q.moveTo(6.8f, 12.8f); q.lineTo(11.2f, 12.8f); q.moveTo(6.8f, 16f); q.lineTo(11.2f, 16f)
+    c.drawPath(q, p); c.drawCircle(16f, 14.4f, 1.9f, p)
+}
+
+/** Quadradinho do rádio no cartão de música: mesmo desenho da nota, em tom quente e discreto. */
+class RadioArt : android.graphics.drawable.Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun draw(c: Canvas) {
+        val b = bounds
+        p.style = Paint.Style.FILL
+        p.shader = LinearGradient(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), Color.parseColor("#FFF6E8"), Color.parseColor("#F7DFB8"), Shader.TileMode.CLAMP)
+        c.drawRect(b, p); p.shader = null
+        val sz = Math.min(b.width(), b.height()) * 0.5f
+        c.save(); c.translate(b.exactCenterX() - sz / 2f, b.exactCenterY() - sz / 2f); c.scale(sz / 24f, sz / 24f)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1.7f; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND; p.color = Color.parseColor("#D98314")
+        drawRadio(c, p)
+        c.restore()
+    }
+    override fun setAlpha(a: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity() = android.graphics.PixelFormat.OPAQUE
+}
+
 class NoteArt : android.graphics.drawable.Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun draw(c: Canvas) {
@@ -700,9 +736,7 @@ class NoteArt : android.graphics.drawable.Drawable() {
         val sz = Math.min(b.width(), b.height()) * 0.46f
         c.save(); c.translate(b.exactCenterX() - sz / 2f, b.exactCenterY() - sz / 2f); c.scale(sz / 24f, sz / 24f)
         p.style = Paint.Style.STROKE; p.strokeWidth = 1.7f; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND; p.color = Color.parseColor("#2F6FC0")
-        val q = Path(); q.moveTo(9.2f, 17.5f); q.lineTo(9.2f, 6.5f); q.lineTo(19.2f, 4.2f); q.lineTo(19.2f, 15.5f)
-        c.drawPath(q, p); c.drawCircle(6.8f, 17.5f, 2.4f, p); c.drawCircle(16.8f, 15.5f, 2.4f, p)
-        p.strokeWidth = 1.5f; c.drawLine(9.2f, 10.2f, 19.2f, 7.9f, p)
+        drawNote(c, p)
         c.restore()
     }
     override fun setAlpha(a: Int) {}

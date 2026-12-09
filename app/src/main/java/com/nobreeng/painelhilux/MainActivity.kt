@@ -101,6 +101,9 @@ class MainActivity : Activity() {
     private lateinit var musicArt: ImageView
     private var artKey = ""
     private lateinit var musicRow: LinearLayout
+    private lateinit var radioTag: TextView
+    private lateinit var modeBtn: FrameLayout
+    private lateinit var modeIc: MapIcon
     private var lyricLines: List<Lyrics.Line> = emptyList()
     private var lastTrack = ""
     private var ctrl: MediaController? = null
@@ -782,6 +785,14 @@ class MainActivity : Activity() {
         val am = audio()
         val act = if (RadioPlayer.active) RadioPlayer.playing else am.isMusicActive
         playBtn.text = if (act) "❚❚" else "▶"
+        if (::modeIc.isInitialized) {
+            val rd = RadioPlayer.active
+            modeIc.kind = if (rd) 5 else 6
+            modeIc.tint = if (rd) Color.parseColor("#2F6FC0") else Color.parseColor("#D98314")
+            modeBtn.background = oval(Color.parseColor(if (rd) "#E6EEFA" else "#FFF1DC"))
+            modeBtn.contentDescription = if (rd) "Voltar para a música" else "Ouvir rádio"
+            modeIc.invalidate()
+        }
         navPlay.kind = if (act) 14 else 11
         navPlay.invalidate()
         navSub.text = if (am.isMusicActive) "Tocando" else "Parado"
@@ -821,17 +832,23 @@ class MainActivity : Activity() {
             ctrl = null
             val nm = RadioPlayer.current.removePrefix("Sem sinal: ")
             musicTitle.text = nm
-            musicArtist.text = if (RadioPlayer.current.startsWith("Sem sinal")) "Sem sinal" else if (RadioPlayer.playing) "Rádio ao vivo" else "Rádio pausado"
+            musicArtist.text = if (RadioPlayer.current.startsWith("Sem sinal")) "Rádio · sem sinal" else if (RadioPlayer.playing) "Rádio · ao vivo" else "Rádio · pausado"
+            val fq = Regex("\\d{2,3}[.,]\\d").find(nm)?.value?.replace(',', '.')
+            radioTag.text = if (fq != null) "FM  $fq" else "AO VIVO"
+            radioTag.visibility = View.VISIBLE
+            (musicFill.parent as? View)?.visibility = View.INVISIBLE
             musicLyric.text = ""
             navTitle.text = nm
             navSub.text = musicArtist.text
             lyricLines = emptyList(); lastTrack = "radio"
-            if (artKey != "radio") { artKey = "radio"; musicArt.setImageDrawable(RadioGlyph()) }
+            if (artKey != "radio") { artKey = "radio"; musicArt.setImageDrawable(RadioArt()) }
             val lpf = musicFill.layoutParams
             if (lpf.width != 0) { lpf.width = 0; musicFill.layoutParams = lpf }
             return
         }
         if (artKey == "radio") artKey = ""
+        radioTag.visibility = View.GONE
+        (musicFill.parent as? View)?.visibility = View.VISIBLE
         val c = activeController()
         ctrl = c
         if (c == null) {
@@ -1928,13 +1945,29 @@ class MainActivity : Activity() {
         row.addView(playBtn)
         row.addView(roundBtn("▶▶", 54, false) { if (RadioPlayer.active) radioStep(1) else sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) })
         row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        val fm = roundBtn("FM", 54, false) { openRadio() }
-        fm.setTextColor(Color.parseColor("#E08A12"))
-        fm.setTypeface(fm.typeface, Typeface.BOLD)
-        fm.background = oval(Color.parseColor("#FFF1DC"))
-        row.addView(fm)
+        // alterna o cartão entre música e rádio (segurar abre a tela do rádio)
+        modeIc = MapIcon(this, 6)
+        modeBtn = FrameLayout(this)
+        modeBtn.addView(modeIc, FrameLayout.LayoutParams(d(26), d(26), Gravity.CENTER))
+        modeBtn.setOnClickListener {
+            if (RadioPlayer.active) {
+                RadioPlayer.stop()
+                ui.postDelayed({ sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY); refreshStates() }, 350)
+            } else if (RadioPlayer.url.isNotEmpty()) RadioPlayer.resume()
+            else openRadio()
+            ui.postDelayed({ refreshStates() }, 200)
+        }
+        modeBtn.setOnLongClickListener { openRadio(); true }
+        row.addView(modeBtn, LinearLayout.LayoutParams(d(54), d(54)))
         musicRow = row
         card.addView(row, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        radioTag = text("", 13, Color.parseColor("#B8700F"), true)
+        radioTag.gravity = Gravity.CENTER
+        radioTag.letterSpacing = 0.12f
+        radioTag.background = bg(Color.parseColor("#FFF3E2"), 10)
+        radioTag.setPadding(d(14), d(2), d(14), d(2))
+        radioTag.visibility = View.GONE
+        card.addView(radioTag, LinearLayout.LayoutParams(WRAP, d(22)).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.bottomMargin = d(8) })
         clipRound(card, 30)
         musicCard = card
         root.addView(card, pv(769, 378, 435, 222))
