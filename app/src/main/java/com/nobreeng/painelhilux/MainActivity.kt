@@ -12,6 +12,7 @@ import android.os.Looper
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.drawable.Drawable
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Rect
@@ -2304,6 +2305,39 @@ class MainActivity : Activity() {
         refreshNavSlots()
     }
 
+    private var moveFrom = -1
+    private val tintCache = HashMap<Drawable, Drawable>()
+
+    /** Deixa o ícone de qualquer app no mesmo estilo: dois tons de azul (tingido). */
+    private fun tintIcon(src: Drawable): Drawable = tintCache.getOrPut(src) {
+        try {
+            val n = 128
+            val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bmp)
+            val old = src.copyBounds()
+            src.setBounds(0, 0, n, n); src.draw(c); src.bounds = old
+            val dk = Color.parseColor("#2C4F86"); val lt = Color.parseColor("#E4EDFA")
+            val m = floatArrayOf(
+                0.30f * (Color.red(lt) - Color.red(dk)) / 255f, 0.59f * (Color.red(lt) - Color.red(dk)) / 255f, 0.11f * (Color.red(lt) - Color.red(dk)) / 255f, 0f, Color.red(dk).toFloat(),
+                0.30f * (Color.green(lt) - Color.green(dk)) / 255f, 0.59f * (Color.green(lt) - Color.green(dk)) / 255f, 0.11f * (Color.green(lt) - Color.green(dk)) / 255f, 0f, Color.green(dk).toFloat(),
+                0.30f * (Color.blue(lt) - Color.blue(dk)) / 255f, 0.59f * (Color.blue(lt) - Color.blue(dk)) / 255f, 0.11f * (Color.blue(lt) - Color.blue(dk)) / 255f, 0f, Color.blue(dk).toFloat(),
+                0f, 0f, 0f, 1f, 0f)
+            val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+            val pt = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+            pt.colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(m))
+            android.graphics.Canvas(out).drawBitmap(bmp, 0f, 0f, pt)
+            android.graphics.drawable.BitmapDrawable(resources, out)
+        } catch (e: Exception) { src }
+    }
+
+    private fun slotMenu(i: Int) {
+        AlertDialog.Builder(this).setTitle("Atalho " + (i + 1))
+            .setItems(arrayOf("Mover", "Trocar app")) { _, w ->
+                if (w == 0) { moveFrom = i; refreshNavSlots(); toast("Toque no atalho de destino (ou arraste)") }
+                else pickNavApp(i)
+            }.show()
+    }
+
     private fun refreshNavSlots() {
         for (i in navSlots.indices) {
             val slot = navSlots[i]
@@ -2312,8 +2346,15 @@ class MainActivity : Activity() {
             if (a != null) {
                 slot.background = null
                 val img = ImageView(this)
-                img.setImageDrawable(a.icon)
-                slot.addView(img, FrameLayout.LayoutParams(d(42), d(42), Gravity.CENTER))
+                if (prefs.getBoolean("dockTint", true)) {
+                    img.setImageDrawable(tintIcon(a.icon))
+                    slot.background = bg(Color.parseColor("#EDF2FA"), 12)
+                    slot.addView(img, FrameLayout.LayoutParams(d(32), d(32), Gravity.CENTER))
+                } else {
+                    img.setImageDrawable(a.icon)
+                    slot.addView(img, FrameLayout.LayoutParams(d(42), d(42), Gravity.CENTER))
+                }
+                if (moveFrom == i) slot.background = bg(Color.parseColor("#CFE0F7"), 12)
             } else {
                 slot.background = bg(Color.parseColor("#ECEFF4"), 11)
                 val pl = RailIcon(this, 13)
@@ -2454,15 +2495,15 @@ class MainActivity : Activity() {
         vbtn("+", true)
         sep()
 
-        // atalhos de apps (toque abre, segurar troca)
+        // atalhos de apps (toque abre, segurar: menu Mover / Trocar app, ou arrastar)
         fun slot(i: Int) {
             val sl = FrameLayout(this)
-            var downX = 0f; var downY = 0f; var fired = false; var cur = i; var moved = false
+            var downX = 0f; var downY = 0f; var fired = false; var cur = i; var moved = false; var dragged = false
             var ghost: ImageView? = null
             val lp = Runnable {
                 val a = navApp(i)
                 if (a == null) { pickNavApp(i); return@Runnable }
-                fired = true; cur = i
+                fired = true; cur = i; dragged = false
                 sl.parent?.requestDisallowInterceptTouchEvent(true)
                 sl.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 navSlots[i].alpha = 0.25f
@@ -2478,6 +2519,7 @@ class MainActivity : Activity() {
                     MotionEvent.ACTION_MOVE -> {
                         if (!fired && (abs(e.rawX - downX) > d(16) || abs(e.rawY - downY) > d(16))) { moved = true; v.removeCallbacks(lp) }
                         val g = ghost
+                        if (fired && (abs(e.rawX - downX) > d(24) || abs(e.rawY - downY) > d(24))) dragged = true
                         if (fired && g != null) {
                             g.translationX = e.rawX - d(23); g.translationY = e.rawY - d(70)
                             val loc = IntArray(2)
@@ -2497,10 +2539,19 @@ class MainActivity : Activity() {
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         v.removeCallbacks(lp)
                         ghost?.let { (it.parent as? ViewGroup)?.removeView(it) }; ghost = null
-                        if (fired) { for (s in navSlots) s.alpha = 1f; fired = false }
+                        if (fired) {
+                            for (s in navSlots) s.alpha = 1f
+                            fired = false
+                            if (!dragged && e.actionMasked == MotionEvent.ACTION_UP) slotMenu(i)
+                        }
                         else if (e.actionMasked == MotionEvent.ACTION_UP && !moved) {
-                            val a = navApp(i)
-                            if (a == null) pickNavApp(i) else if (isOwnRadio(a)) openRadio() else AppUtils.launch(this, a)
+                            if (moveFrom >= 0) {
+                                val f = moveFrom; moveFrom = -1
+                                if (f != i) swapNav(f, i) else refreshNavSlots()
+                            } else {
+                                val a = navApp(i)
+                                if (a == null) pickNavApp(i) else if (isOwnRadio(a)) openRadio() else AppUtils.launch(this, a)
+                            }
                         }
                     }
                 }
@@ -2568,6 +2619,7 @@ class MainActivity : Activity() {
     private fun togSet(key: String, v: Boolean) {
         if (key == "@mic") { toggleMic(); return }
         prefs.edit().putBoolean(key, v).apply()
+        if (key == "dockTint") refreshNavSlots()
         if (key == "dock") for (s in navSlots) s.visibility = if (v) View.VISIBLE else View.GONE
         if (key.startsWith("show_")) applyCards()
     }
@@ -2747,6 +2799,7 @@ class MainActivity : Activity() {
                     tog("Modo dirigindo (mapa grande em movimento)", "drive", true),
                     tog("Mostrar limite de velocidade da via", "speedlim", true),
                     tog("Mostrar atalhos na barra inferior", "dock", true),
+                    tog("Ícones padronizados (tingidos) na barra", "dockTint", true),
                     nav("Atalho 1", appName(0)) { pickNavApp(0) },
                     nav("Atalho 2", appName(1)) { pickNavApp(1) },
                     nav("Atalho 3", appName(2)) { pickNavApp(2) },
