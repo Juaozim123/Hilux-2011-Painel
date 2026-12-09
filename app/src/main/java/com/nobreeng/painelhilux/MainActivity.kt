@@ -190,6 +190,7 @@ class MainActivity : Activity() {
             updateDate()
             checkReroute()
             syncDoor()
+            if ((++phoneTick) % 20 == 0) pollPhone()
             if (freeUntil != 0L && SystemClock.elapsedRealtime() >= freeUntil) recenter()
             ui.postDelayed(this, 1500)
         }
@@ -248,6 +249,7 @@ class MainActivity : Activity() {
         applyCards()
         ui.postDelayed(updRun, 30000)
         startPush()
+        startPhoneWatch()
         ui.postDelayed(memRun, 60000)
         // rota ativa continua salva: ao ligar o carro ela volta sozinha assim que o GPS pegar
         val sd = prefs.getString("route_dest", "") ?: ""
@@ -458,6 +460,64 @@ class MainActivity : Activity() {
     private fun pv(x: Number, y: Number, w: Number, h: Number): FrameLayout.LayoutParams = lp(d(fl(w)), d(fl(h)), d(fx(x)), d(fy(y)))
 
     private lateinit var dateTv: TextView
+    private lateinit var chipPhone: TextView
+
+    // bateria do celular, enviada pelo Bluetooth (o mesmo dado que o CarPlay mostra)
+    private val phoneHist = ArrayList<Pair<Long, Int>>()
+    private var btProxies = ArrayList<android.bluetooth.BluetoothProfile>()
+    private var phoneLast = 0L
+    private fun showPhone(pct: Int, name: String?) {
+        val now = SystemClock.elapsedRealtime()
+        phoneLast = now
+        phoneHist.add(now to pct)
+        phoneHist.removeAll { now - it.first > 20 * 60000 }
+        val low = phoneHist.minOf { it.second }
+        val charging = pct > low || (pct >= 100 && phoneHist.size > 1)
+        chipPhone.text = (if (charging) "⚡ " else "📱 ") + pct + "%"
+        chipPhone.setTextColor(if (charging) Color.parseColor("#1F9D55") else if (pct <= 15) Color.parseColor("#D93A3A") else SUB)
+        chipPhone.visibility = View.VISIBLE
+    }
+    private fun levelOf(dv: android.bluetooth.BluetoothDevice): Int {
+        return try { dv.javaClass.getMethod("getBatteryLevel").invoke(dv) as Int } catch (e: Throwable) { -1 }
+    }
+    private fun pollPhone() {
+        try {
+            val ad = android.bluetooth.BluetoothAdapter.getDefaultAdapter() ?: return
+            if (!ad.isEnabled) { chipPhone.visibility = View.GONE; return }
+            var any = false
+            for (p in btProxies) for (dv in p.connectedDevices) {
+                any = true
+                val l = levelOf(dv)
+                if (l in 0..100) showPhone(l, dv.name)
+            }
+            if (!any && SystemClock.elapsedRealtime() - phoneLast > 5 * 60000) chipPhone.visibility = View.GONE
+        } catch (e: Throwable) { }
+    }
+    private fun startPhoneWatch() {
+        try {
+            val ad = android.bluetooth.BluetoothAdapter.getDefaultAdapter() ?: return
+            for (id in intArrayOf(11, 16, 1, 2)) {
+                try {
+                    ad.getProfileProxy(this, object : android.bluetooth.BluetoothProfile.ServiceListener {
+                        override fun onServiceConnected(profile: Int, proxy: android.bluetooth.BluetoothProfile) { btProxies.add(proxy); ui.post { pollPhone() } }
+                        override fun onServiceDisconnected(profile: Int) { }
+                    }, id)
+                } catch (e: Throwable) { }
+            }
+            val f = android.content.IntentFilter()
+            f.addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")
+            f.addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED)
+            f.addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            registerReceiver(object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, i: Intent) {
+                    if (i.action == "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED") {
+                        val l = i.getIntExtra("android.bluetooth.device.extra.BATTERY_LEVEL", -1)
+                        if (l in 0..100) showPhone(l, null)
+                    } else ui.postDelayed({ pollPhone() }, 2500)
+                }
+            }, f)
+        } catch (e: Throwable) { }
+    }
     private lateinit var navVolTv: TextView
 
     private fun updateDate() {
@@ -787,6 +847,7 @@ class MainActivity : Activity() {
 
     // ---------- atualização sozinha em segundo plano ----------
     private var updBusy = false
+    private var phoneTick = 0
     private val updRun = Runnable { autoUpdate() }
 
     // memória automática: se a RAM livre ficar abaixo de ~18%, fecha o que está escondido em segundo plano
@@ -1074,9 +1135,16 @@ class MainActivity : Activity() {
         chipRev.background = pillBg(Color.WHITE, Color.parseColor("#D9E0EC"))
         chipRev.setPadding(d(14), d(6), d(14), d(6))
         strip.addView(chipLight)
+        chipPhone = text("📱 --%", 16, SUB)
+        chipPhone.background = pillBg(Color.WHITE, Color.parseColor("#D9E0EC"))
+        chipPhone.setPadding(d(14), d(6), d(14), d(6))
+        chipPhone.visibility = View.GONE
         val cp2 = LinearLayout.LayoutParams(WRAP, WRAP)
         cp2.leftMargin = d(8)
         strip.addView(chipRev, cp2)
+        val cp3 = LinearLayout.LayoutParams(WRAP, WRAP)
+        cp3.leftMargin = d(8)
+        strip.addView(chipPhone, cp3)
         val sp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START)
         sp.leftMargin = d(20); sp.bottomMargin = d(16)
         heroCard.addView(strip, sp)
