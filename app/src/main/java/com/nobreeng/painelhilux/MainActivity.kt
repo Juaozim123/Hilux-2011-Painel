@@ -794,6 +794,49 @@ class MainActivity : Activity() {
         if (say.isNotEmpty()) speak(say)
     }
 
+    // ---------- voz do GPS ----------
+    private fun openTtsSettings() {
+        val tries = listOf(
+            Intent("com.android.settings.TTS_SETTINGS"),
+            Intent().setClassName("com.android.settings", "com.android.settings.Settings\$TextToSpeechSettingsActivity"),
+            Intent().setClassName("com.android.settings", "com.android.settings.tts.TextToSpeechSettings"),
+            Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+            Intent(Settings.ACTION_LOCALE_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS))
+        for (i in tries) { try { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); return } catch (e: Exception) { } }
+        toast("Abra Ajustes > Idiomas > Saída de texto para fala")
+    }
+
+    private fun voiceHelp(name: String, pkg: String, steps: String) {
+        AlertDialog.Builder(this).setTitle("Voz do $name em português").setMessage(steps)
+            .setPositiveButton("Abrir o $name") { _, _ ->
+                (packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } ?: toast("$name não encontrado"))
+            }
+            .setNeutralButton("Idioma do Android") { _, _ -> try { startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { openTtsSettings() } }
+            .setNegativeButton("Fechar", null).show()
+    }
+
+    private fun testVoice() {
+        var t: TextToSpeech? = null
+        t = TextToSpeech(applicationContext) { st ->
+            val tt = t ?: return@TextToSpeech
+            if (st != TextToSpeech.SUCCESS) { toast("O Android não tem motor de voz instalado"); return@TextToSpeech }
+            val r = tt.isLanguageAvailable(Locale("pt", "BR"))
+            if (r < TextToSpeech.LANG_AVAILABLE) {
+                AlertDialog.Builder(this).setTitle("Falta a voz em português")
+                    .setMessage("Este motor de voz não tem português (Brasil). Instale a voz e tente de novo.")
+                    .setPositiveButton("Instalar voz") { _, _ ->
+                        try { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { openTtsSettings() }
+                    }.setNegativeButton("Fechar", null).show()
+                tt.shutdown()
+            } else {
+                tt.setLanguage(Locale("pt", "BR"))
+                tt.speak("Siga em frente por quinhentos metros e vire à direita", TextToSpeech.QUEUE_FLUSH, null, "teste")
+                toast("Se a voz falou em português, o Android está certo. Se o Maps ainda fala inglês, troque no próprio Maps.")
+            }
+        }
+    }
+
     // ---------- aviso por voz ----------
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -2353,10 +2396,12 @@ class MainActivity : Activity() {
                     nav("Idioma do Android", "Escolha Português (Brasil)") {
                         try { startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Abra Ajustes > Sistema > Idioma") }
                     },
-                    nav("Voz do Android (texto para fala)", "Idioma da voz") {
-                        try { startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Abra Ajustes > Sistema > Idiomas > Saída de texto para fala") }
-                    },
-                    nav("Voz do Google Maps", "Abrir o Maps") { (packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } ?: toast("Google Maps não encontrado")) }) },
+                    nav("Voz do Android (texto para fala)", "Idioma e motor da voz") { openTtsSettings() },
+                    nav("Voz do Google Maps", "Passo a passo para trocar para português") { voiceHelp("Google Maps", "com.google.android.apps.maps",
+                        "1. No Maps, toque na sua foto (canto de cima) → Configurações.\n2. Configurações de navegação → Volume e voz do guia → Idioma da voz.\n3. Escolha Português (Brasil).\n\nSe a opção não aparecer, troque também o Idioma do Android para Português (Brasil).") },
+                    nav("Voz do Waze", "Passo a passo para trocar para português") { voiceHelp("Waze", "com.waze",
+                        "1. No Waze, toque em Meu Waze → Configurações (engrenagem).\n2. Voz e som → Idioma da voz.\n3. Escolha Português (Brasil).") },
+                    nav("Testar voz em português", "O painel fala uma frase de teste") { testVoice() }) },
                 SPage("Horário") { listOf(
                     sec("Horário"),
                     nav("Fuso horário", "Fortaleza (UTC-3)") { fixTimeZone(true) },

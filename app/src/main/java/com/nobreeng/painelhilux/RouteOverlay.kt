@@ -56,6 +56,34 @@ class RouteOverlay(
     private val part = Path()
     private val pt = Point()
 
+    private var rl = 0f; private var rt = 0f; private var rr = 0f; private var rb = 0f
+    private var has = false; private var ox = 0f; private var oy = 0f
+    private val cl = FloatArray(4)
+
+    /** Liang-Barsky: recorta o segmento na janela; devolve false se ficou todo de fora. */
+    private fun clip(ax: Float, ay: Float, bx: Float, by: Float): Boolean {
+        var t0 = 0f; var t1 = 1f
+        val dx = bx - ax; val dy = by - ay
+        val pp = floatArrayOf(-dx, dx, -dy, dy)
+        val qq = floatArrayOf(ax - rl, rr - ax, ay - rt, rb - ay)
+        for (n in 0..3) {
+            if (pp[n] == 0f) { if (qq[n] < 0f) return false }
+            else {
+                val t = qq[n] / pp[n]
+                if (pp[n] < 0f) { if (t > t1) return false; if (t > t0) t0 = t }
+                else { if (t < t0) return false; if (t < t1) t1 = t }
+            }
+        }
+        cl[0] = ax + t0 * dx; cl[1] = ay + t0 * dy; cl[2] = ax + t1 * dx; cl[3] = ay + t1 * dy
+        return true
+    }
+
+    private fun feed(p: Path, ax: Float, ay: Float, bx: Float, by: Float) {
+        if (!clip(ax, ay, bx, by)) { has = false; return }
+        if (!has || Math.abs(cl[0] - ox) > 0.5f || Math.abs(cl[1] - oy) > 0.5f) p.moveTo(cl[0], cl[1])
+        p.lineTo(cl[2], cl[3]); ox = cl[2]; oy = cl[3]; has = true
+    }
+
     private fun d2(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Double {
         val kx = 111320.0 * cos(Math.toRadians(aLat))
         val dx = (aLon - bLon) * kx
@@ -101,31 +129,34 @@ class RouteOverlay(
         val now = SystemClock.uptimeMillis()
         val step = max(1, (pts.size - idx) / 900)
 
+        // Janela de desenho: a tela inteira (com folga para qualquer rotação). Cada trecho da rota é recortado
+        // nela de verdade; caminhos gigantes passam do limite de textura da GPU e simplesmente não aparecem.
+        val half = Math.hypot(mv.width.toDouble(), mv.height.toDouble()).toFloat() / 2f + 120f
+        val cx = mv.width / 2f; val cy = mv.height / 2f
+        rl = cx - half; rt = cy - half; rr = cx + half; rb = cy + half
+
         path.reset()
         pr.toPixels(GeoPoint(cLat, cLon), pt)
-        path.moveTo(pt.x.toFloat(), pt.y.toFloat())
         val x0 = pt.x.toFloat(); val y0 = pt.y.toFloat()
-        // rota longa: desenha só o pedaço perto da tela (coordenadas gigantes quebram o desenho)
-        val lim = 2500f
+        var ex = x0; var ey = y0
         var x1 = x0; var y1 = y0
-        var farCut = false
+        has = false
         var i = idx + 1
         while (i < pts.size) {
             pr.toPixels(GeoPoint(pts[i][0], pts[i][1]), pt)
-            var px = pt.x.toFloat(); var py = pt.y.toFloat()
-            val dx = px - x0; val dy = py - y0
-            val dm = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-            if (dm > lim) { px = x0 + dx / dm * lim; py = y0 + dy / dm * lim; farCut = true }
-            path.lineTo(px, py); x1 = px; y1 = py
-            if (farCut) break
+            val px = pt.x.toFloat(); val py = pt.y.toFloat()
+            feed(path, ex, ey, px, py)
+            ex = px; ey = py; x1 = px; y1 = py
             i += step
         }
-        if (!farCut) {
-            val last = pts[pts.size - 1]
-            pr.toPixels(GeoPoint(last[0], last[1]), pt)
-            val dx = pt.x - x0; val dy = pt.y - y0
-            if (Math.hypot(dx.toDouble(), dy.toDouble()) <= lim) { path.lineTo(pt.x.toFloat(), pt.y.toFloat()); x1 = pt.x.toFloat(); y1 = pt.y.toFloat() }
-        }
+        val last = pts[pts.size - 1]
+        pr.toPixels(GeoPoint(last[0], last[1]), pt)
+        feed(path, ex, ey, pt.x.toFloat(), pt.y.toFloat())
+        x1 = pt.x.toFloat(); y1 = pt.y.toFloat()
+        val endVisible = x1 in rl..rr && y1 in rt..rb
+        if (path.isEmpty) { if (!paused) mv.postInvalidateDelayed(90); return }
+        val gx0 = x0.coerceIn(rl, rr); val gy0 = y0.coerceIn(rt, rb)
+        val gx1 = x1.coerceIn(rl, rr); val gy1 = y1.coerceIn(rt, rb)
 
         val k = ((now - t0) / 700f).coerceIn(0f, 1f)
         val prog = 1f - (1f - k) * (1f - k)
@@ -138,7 +169,7 @@ class RouteOverlay(
         }
         c.drawPath(shown, glow)
         c.drawPath(shown, casing)
-        main.shader = LinearGradient(x0, y0, x1, if (y0 == y1) y1 + 0.01f else y1, Color.parseColor("#2F6FC0"), Color.parseColor("#5AA0F5"), Shader.TileMode.CLAMP)
+        main.shader = LinearGradient(gx0, gy0, gx1, if (gy0 == gy1) gy1 + 0.01f else gy1, Color.parseColor("#2F6FC0"), Color.parseColor("#5AA0F5"), Shader.TileMode.CLAMP)
         c.drawPath(shown, main)
 
         if (k >= 1f) {
@@ -147,12 +178,15 @@ class RouteOverlay(
                 if (sg.to <= idx) continue
                 traf.color = when (sg.level) { 3 -> Color.parseColor("#D93A3A"); 2 -> Color.parseColor("#F07B1C"); else -> Color.parseColor("#E8A317") }
                 part.reset()
-                var started = false
+                has = false
+                var qx = 0f; var qy = 0f; var first = true
                 for (j in max(sg.from, idx + 1)..min(sg.to, pts.size - 1)) {
                     pr.toPixels(GeoPoint(pts[j][0], pts[j][1]), pt)
-                    if (!started) { part.moveTo(pt.x.toFloat(), pt.y.toFloat()); started = true } else part.lineTo(pt.x.toFloat(), pt.y.toFloat())
+                    val px = pt.x.toFloat(); val py = pt.y.toFloat()
+                    if (!first) feed(part, qx, qy, px, py)
+                    qx = px; qy = py; first = false
                 }
-                if (started) c.drawPath(part, traf)
+                if (!part.isEmpty) c.drawPath(part, traf)
             }
             // pontinhos correndo para o destino
             val period = 22f * dp + 0.1f
@@ -161,7 +195,7 @@ class RouteOverlay(
         }
 
         // pino do destino (só se o destino está perto o bastante para aparecer)
-        if (k >= 1f && !farCut) {
+        if (k >= 1f && endVisible) {
             val r = 9f * dp
             val px = x1; val py = y1 - 20f * dp
             val pin = Path()
