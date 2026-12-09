@@ -29,6 +29,7 @@ import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -779,8 +780,9 @@ class MainActivity : Activity() {
 
     private fun refreshStates() {
         val am = audio()
-        playBtn.text = if (am.isMusicActive) "❚❚" else "▶"
-        navPlay.kind = if (am.isMusicActive) 14 else 11
+        val act = if (RadioPlayer.active) RadioPlayer.playing else am.isMusicActive
+        playBtn.text = if (act) "❚❚" else "▶"
+        navPlay.kind = if (act) 14 else 11
         navPlay.invalidate()
         navSub.text = if (am.isMusicActive) "Tocando" else "Parado"
         refreshMusic()
@@ -804,7 +806,32 @@ class MainActivity : Activity() {
         } catch (e: Exception) { null }
     }
 
+    /** Estação vizinha nos favoritos (dir = 1 próxima, -1 anterior). */
+    private fun radioStep(dir: Int) {
+        val f = radioScreen.favorites()
+        if (f.isEmpty()) { toast("Salve estações favoritas no Rádio para trocar por aqui"); return }
+        val cur = RadioPlayer.current.removePrefix("Sem sinal: ")
+        val i = f.indexOfFirst { it.name == cur }
+        val n = f[((if (i < 0) 0 else i + dir) % f.size + f.size) % f.size]
+        RadioPlayer.play(n.name, n.url)
+    }
+
     private fun refreshMusic() {
+        if (RadioPlayer.active) {
+            ctrl = null
+            val nm = RadioPlayer.current.removePrefix("Sem sinal: ")
+            musicTitle.text = nm
+            musicArtist.text = if (RadioPlayer.current.startsWith("Sem sinal")) "Sem sinal" else if (RadioPlayer.playing) "Rádio ao vivo" else "Rádio pausado"
+            musicLyric.text = ""
+            navTitle.text = nm
+            navSub.text = musicArtist.text
+            lyricLines = emptyList(); lastTrack = "radio"
+            if (artKey != "radio") { artKey = "radio"; musicArt.setImageDrawable(RadioGlyph()) }
+            val lpf = musicFill.layoutParams
+            if (lpf.width != 0) { lpf.width = 0; musicFill.layoutParams = lpf }
+            return
+        }
+        if (artKey == "radio") artKey = ""
         val c = activeController()
         ctrl = c
         if (c == null) {
@@ -1864,13 +1891,14 @@ class MainActivity : Activity() {
         val row = LinearLayout(this)
         row.gravity = Gravity.CENTER_VERTICAL
         row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        row.addView(roundBtn("◀◀", 54, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) })
+        row.addView(roundBtn("◀◀", 54, false) { if (RadioPlayer.active) radioStep(-1) else sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) })
         playBtn = roundBtn("▶", 68, true) {
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            if (RadioPlayer.active) { if (RadioPlayer.playing) RadioPlayer.pause() else RadioPlayer.resume() }
+            else sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             ui.postDelayed({ refreshStates() }, 700)
         }
         row.addView(playBtn)
-        row.addView(roundBtn("▶▶", 54, false) { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) })
+        row.addView(roundBtn("▶▶", 54, false) { if (RadioPlayer.active) radioStep(1) else sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) })
         row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val fm = roundBtn("FM", 54, false) { openRadio() }
         fm.setTextColor(Color.parseColor("#E08A12"))
@@ -2178,6 +2206,15 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun navKey(i: Int): String = prefs.getString("nav$i", null) ?: (navApp(i)?.let { appKey(it) } ?: "")
+
+    /** Troca de lugar dois atalhos da barra (guarda os dois explicitamente). */
+    private fun swapNav(a: Int, b: Int) {
+        val ka = navKey(a); val kb = navKey(b)
+        prefs.edit().putString("nav$a", kb).putString("nav$b", ka).apply()
+        refreshNavSlots()
+    }
+
     private fun refreshNavSlots() {
         for (i in navSlots.indices) {
             val slot = navSlots[i]
@@ -2331,11 +2368,55 @@ class MainActivity : Activity() {
         // atalhos de apps (toque abre, segurar troca)
         fun slot(i: Int) {
             val sl = FrameLayout(this)
-            sl.setOnClickListener {
+            var downX = 0f; var downY = 0f; var fired = false; var cur = i; var moved = false
+            var ghost: ImageView? = null
+            val lp = Runnable {
                 val a = navApp(i)
-                if (a == null) pickNavApp(i) else if (isOwnRadio(a)) openRadio() else AppUtils.launch(this, a)
+                if (a == null) { pickNavApp(i); return@Runnable }
+                fired = true; cur = i
+                sl.parent?.requestDisallowInterceptTouchEvent(true)
+                sl.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                navSlots[i].alpha = 0.25f
+                val g = ImageView(this); g.setImageDrawable(a.icon)
+                g.scaleX = 1.3f; g.scaleY = 1.3f; g.elevation = d(12).toFloat()
+                findViewById<ViewGroup>(android.R.id.content).addView(g, FrameLayout.LayoutParams(d(46), d(46), Gravity.TOP or Gravity.START))
+                g.translationX = downX - d(23); g.translationY = downY - d(70)
+                ghost = g
             }
-            sl.setOnLongClickListener { pickNavApp(i); true }
+            sl.setOnTouchListener { v, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; fired = false; moved = false; cur = i; v.postDelayed(lp, 380) }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!fired && (abs(e.rawX - downX) > d(16) || abs(e.rawY - downY) > d(16))) { moved = true; v.removeCallbacks(lp) }
+                        val g = ghost
+                        if (fired && g != null) {
+                            g.translationX = e.rawX - d(23); g.translationY = e.rawY - d(70)
+                            val loc = IntArray(2)
+                            for (j in navSlots.indices) {
+                                if (j == cur) continue
+                                navSlots[j].getLocationOnScreen(loc)
+                                if (e.rawX >= loc[0] - d(4) && e.rawX <= loc[0] + navSlots[j].width + d(4)) {
+                                    swapNav(cur, j)
+                                    navSlots[cur].alpha = 1f
+                                    cur = j
+                                    navSlots[cur].alpha = 0.25f
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.removeCallbacks(lp)
+                        ghost?.let { (it.parent as? ViewGroup)?.removeView(it) }; ghost = null
+                        if (fired) { for (s in navSlots) s.alpha = 1f; fired = false }
+                        else if (e.actionMasked == MotionEvent.ACTION_UP && !moved) {
+                            val a = navApp(i)
+                            if (a == null) pickNavApp(i) else if (isOwnRadio(a)) openRadio() else AppUtils.launch(this, a)
+                        }
+                    }
+                }
+                true
+            }
             navSlots.add(sl)
             val q = LinearLayout.LayoutParams(d(46), d(46))
             q.leftMargin = d(7); q.rightMargin = d(7)
@@ -2968,6 +3049,8 @@ class MainActivity : Activity() {
 
     private fun buildRadioScreen() {
         radioScreen = RadioScreen(this, { d(it) }) { closeRadio() }
+        RadioPlayer.init(this)
+        RadioPlayer.onChange2 = { ui.post { refreshStates() } }
         radioScreen.visibility = View.GONE
         radioScreen.elevation = d(24).toFloat()
         root.addView(radioScreen, FrameLayout.LayoutParams(MATCH, MATCH))

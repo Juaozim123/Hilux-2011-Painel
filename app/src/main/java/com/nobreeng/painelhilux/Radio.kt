@@ -26,35 +26,70 @@ object RadioPlayer {
     private var mp: MediaPlayer? = null
     var current: String = ""
         private set
+    var url: String = ""
+        private set
     var playing = false
         private set
+    /** o rádio é quem está dono do áudio (tocando ou em pausa): o cartão de música mostra o rádio */
+    var active = false
+        private set
     var onChange: (() -> Unit)? = null
+    var onChange2: (() -> Unit)? = null
+    private var am: android.media.AudioManager? = null
     private val ui = Handler(Looper.getMainLooper())
+    private val focus = android.media.AudioManager.OnAudioFocusChangeListener { f ->
+        when (f) {
+            android.media.AudioManager.AUDIOFOCUS_LOSS -> ui.post { stop() }
+            android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> ui.post { pause() }
+        }
+    }
 
-    fun play(name: String, url: String) {
-        stop()
-        current = name
+    fun init(ctx: Context) { if (am == null) am = ctx.applicationContext.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager }
+
+    private fun fire() { onChange?.invoke(); onChange2?.invoke() }
+
+    private fun release() {
+        try { mp?.stop() } catch (e: Exception) { }
+        try { mp?.release() } catch (e: Exception) { }
+        mp = null
+        playing = false
+    }
+
+    @Suppress("DEPRECATION")
+    fun play(name: String, u: String) {
+        release()
+        current = name; url = u; active = true
+        // pede o som para o rádio: o Deezer e outros pausam sozinhos
+        try { am?.requestAudioFocus(focus, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN) } catch (e: Exception) { }
         try {
             val p = MediaPlayer()
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            p.setDataSource(url)
-            p.setOnPreparedListener { it.start(); playing = true; onChange?.invoke() }
-            p.setOnErrorListener { _, _, _ -> playing = false; current = "Sem sinal: $name"; onChange?.invoke(); true }
+            p.setDataSource(u)
+            p.setOnPreparedListener { it.start(); playing = true; fire() }
+            p.setOnErrorListener { _, _, _ -> playing = false; current = "Sem sinal: $name"; fire(); true }
             mp = p
             p.prepareAsync()
         } catch (e: Exception) {
             playing = false
             current = "Sem sinal: $name"
         }
-        onChange?.invoke()
+        fire()
     }
 
+    /** pausa: corta o fluxo (rádio é ao vivo) mas guarda a estação para voltar de onde parou */
+    fun pause() { release(); fire() }
+
+    fun resume() {
+        val n = current.removePrefix("Sem sinal: ")
+        if (url.isNotEmpty()) play(n, url)
+    }
+
+    @Suppress("DEPRECATION")
     fun stop() {
-        try { mp?.stop() } catch (e: Exception) { }
-        try { mp?.release() } catch (e: Exception) { }
-        mp = null
-        playing = false
-        onChange?.invoke()
+        release()
+        active = false
+        try { am?.abandonAudioFocus(focus) } catch (e: Exception) { }
+        fire()
     }
 }
 
@@ -173,6 +208,8 @@ class RadioScreen(ctx: Context, private val d: (Int) -> Int, private val onBack:
     }
 
     fun open() { renderFavs(); showStart() }
+
+    fun favorites(): List<Station> = favs()
 
     private fun refreshStatus() {
         status.text = if (RadioPlayer.current.isEmpty()) "Nada tocando" else (if (RadioPlayer.playing) "▶  " else "") + RadioPlayer.current
