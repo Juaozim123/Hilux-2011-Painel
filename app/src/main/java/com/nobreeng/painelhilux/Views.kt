@@ -752,3 +752,12 @@ fun drawDiag(c: Canvas, p: Paint) {
     val q = Path(); q.moveTo(6.2f, 10.2f); q.lineTo(8.5f, 10.2f); q.lineTo(9.7f, 7.4f); q.lineTo(11.3f, 12.8f); q.lineTo(12.5f, 10.2f); q.lineTo(14f, 10.2f)
     c.drawPath(q, p)
 }
+
+
+/** Três controles deslizantes na grade 24x24 (ícone do Otimizar). */
+fun drawOtim(c: Canvas, p: Paint) {
+    c.drawLine(4f, 7f, 20f, 7f, p); c.drawLine(4f, 12f, 20f, 12f, p); c.drawLine(4f, 17f, 20f, 17f, p)
+    val f = p.style; p.style = Paint.Style.FILL
+    c.drawCircle(9f, 7f, 2.2f, p); c.drawCircle(15f, 12f, 2.2f, p); c.drawCircle(8f, 17f, 2.2f, p)
+    p.style = f
+}
