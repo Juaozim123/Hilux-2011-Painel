@@ -1408,7 +1408,7 @@ class MainActivity : Activity() {
 
     private fun buildHome() {
         // faixa de cima: data
-        dateTv = text("", 18, Color.parseColor("#7B8798"))
+        dateTv = text("", 18, ACCENT, true)
         root.addView(dateTv, lp(WRAP, WRAP, d(30), d(14)))
         updateDate()
 
@@ -2344,7 +2344,7 @@ class MainActivity : Activity() {
     private lateinit var navHandle: View
     private var navHidden = false
     private val navSlots = ArrayList<FrameLayout>()
-    private val NAVGREY = Color.parseColor("#5A6577")
+    private val NAVGREY = Color.parseColor("#2F6FC0")
 
     /** Rádio do Painel: aparece como app nos atalhos (padrão do atalho 4). */
     private fun radioEntry() = AppEntry("Rádio", packageName, AppUtils.RADIO_CLS, RadioGlyph())
