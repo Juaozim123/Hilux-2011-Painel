@@ -1810,18 +1810,19 @@ class MainActivity : Activity() {
     private fun navLabel() { gBtn?.contentDescription = "Abrir no " + (navEntry()?.label ?: "Google") }
     private fun pickNavApp() {
         val c = apps.filter { it.pkg in navKnown || it.label.contains("Waze", true) || it.label.contains("Maps", true) || it.label.contains("Mapa", true) || it.label.contains("Navega", true) || it.label.contains("GPS", true) }.distinctBy { it.pkg }
-        val names = ArrayList<String>(); names.add("Google Maps (padrão)")
-        c.filter { it.pkg != "com.google.android.apps.maps" }.forEach { names.add(it.label) }
-        val list = ArrayList<AppEntry?>(); list.add(null)
-        c.filter { it.pkg != "com.google.android.apps.maps" }.forEach { list.add(it) }
+        val others = c.filter { it.pkg != "com.google.android.apps.maps" }
         val win = prefs.getBoolean("mapwin", false)
-        names.add(if (win) "Janela sobre o cartão: LIGADA (tocar desliga)" else "Janela sobre o cartão (experimental)")
+        val cur = prefs.getString("navapp", "") ?: ""
+        val names = ArrayList<String>()
+        names.add((if (!win) "✔  " else "") + "Mapa do Painel (rota e trânsito)")
+        names.add((if (win && cur.isEmpty()) "✔  " else "") + "Google Maps em janela no cartão")
+        others.forEach { names.add((if (win && cur == it.pkg) "✔  " else "") + it.label + " em janela no cartão") }
         names.add("Como ativar as janelas livres")
-        AlertDialog.Builder(this).setTitle("Abrir o mapa com…")
+        AlertDialog.Builder(this).setTitle("Mapa do cartão")
             .setItems(names.toTypedArray()) { _, i ->
                 when {
-                    i == list.size -> { prefs.edit().putBoolean("mapwin", !win).apply(); toast(if (!win) "Ligado: o ↗ abre o app dentro do cartão, se o Android permitir" else "Desligado") }
-                    i == list.size + 1 -> {
+                    i == 0 -> { prefs.edit().putBoolean("mapwin", false).apply(); navLabel(); toast("Mapa do Painel. Feche a janela do Maps no Recentes se ainda estiver aberta") }
+                    i == names.size - 1 -> {
                         val dev = try { Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1 } catch (e: Exception) { false }
                         val msg = "Situação agora:\n• Opções do desenvolvedor: " + (if (dev) "LIGADAS ✔" else "DESLIGADAS ✘") +
                             "\n• Janelas livres: " + (if (freeformOn()) "LIGADAS ✔" else "DESLIGADAS ✘") + "\n\n" +
@@ -1840,8 +1841,14 @@ class MainActivity : Activity() {
                                 try { startActivity(Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Não abriu: ative primeiro as opções do desenvolvedor") }
                             }
                             .setNegativeButton("Fechar", null).show()
+                    
                     }
-                    else -> { prefs.edit().putString("navapp", list[i]?.pkg ?: "").apply(); navLabel(); toast(if (list[i] == null) "Google Maps" else list[i]!!.label) }
+                    else -> {
+                        val pk = if (i == 1) "" else others[i - 2].pkg
+                        prefs.edit().putString("navapp", pk).putBoolean("mapwin", true).apply(); navLabel()
+                        lastAutoWin = SystemClock.elapsedRealtime()
+                        launchPkg(if (pk.isEmpty()) "com.google.android.apps.maps" else pk)
+                    }
                 }
             }.setNegativeButton("Fechar", null).show()
     }
@@ -1906,6 +1913,7 @@ class MainActivity : Activity() {
                     m.isAccessible = true; m.invoke(o, 5)
                 } catch (e: Throwable) { }
                 winTryAt = SystemClock.elapsedRealtime()
+                toast("Janela: " + r.left + "," + r.top + " → " + r.right + "," + r.bottom + "  (tela " + resources.displayMetrics.widthPixels + "×" + resources.displayMetrics.heightPixels + ")")
                 startActivity(i, o.toBundle())
                 ui.postDelayed({
                     if (winTryAt == 0L) toast(if (freeformOn()) "O Android abriu em tela cheia. Segure o ↗ > Como ativar" else "Abriu em tela cheia: ligue as janelas livres e reinicie (segure o ↗ > Como ativar)")
