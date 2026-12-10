@@ -1813,10 +1813,26 @@ class MainActivity : Activity() {
             .setItems(names.toTypedArray()) { _, i ->
                 when {
                     i == list.size -> { prefs.edit().putBoolean("mapwin", !win).apply(); toast(if (!win) "Ligado: o ↗ abre o app dentro do cartão, se o Android permitir" else "Desligado") }
-                    i == list.size + 1 -> AlertDialog.Builder(this).setTitle("Janelas livres")
-                        .setMessage("Para o app abrir dentro do cartão o Android precisa de janelas livres.\n\nSituação agora: " + (if (freeformOn()) "janelas livres LIGADAS ✔" else "janelas livres DESLIGADAS ✘") + "\n\n1. Opções do desenvolvedor → ligue \"Ativar janelas de forma livre\" e \"Forçar atividades a serem redimensionáveis\".\n2. Reinicie a multimídia.\n3. Aqui, ligue \"Janela sobre o cartão\" e toque no ↗.\n\nÉ experimental: se a unidade não suportar, o app abre em tela cheia como antes.")
-                        .setPositiveButton("Opções do desenvolvedor") { _, _ -> try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) } catch (e: Exception) { toast("Abra Ajustes > Sobre e toque 7x em Número da versão") } }
-                        .setNegativeButton("Fechar", null).show()
+                    i == list.size + 1 -> {
+                        val dev = try { Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1 } catch (e: Exception) { false }
+                        val msg = "Situação agora:\n• Opções do desenvolvedor: " + (if (dev) "LIGADAS ✔" else "DESLIGADAS ✘") +
+                            "\n• Janelas livres: " + (if (freeformOn()) "LIGADAS ✔" else "DESLIGADAS ✘") + "\n\n" +
+                            (if (!dev) "1. Toque em \"Sobre o dispositivo\" (abaixo) e toque 7 vezes seguidas em \"Número da versão\" (ou \"Versão do sistema\"). Aparece \"Você agora é um desenvolvedor\".\n2. Volte aqui e toque em \"Opções do desenvolvedor\".\n"
+                            else "1. Toque em \"Opções do desenvolvedor\" (abaixo).\n") +
+                            "3. Ligue \"Ativar janelas de forma livre\" e \"Forçar atividades a serem redimensionáveis\".\n4. Reinicie a multimídia.\n5. Aqui, ligue \"Janela sobre o cartão\" e toque no ↗.\n\nSe a sua multimídia esconder o menu de desenvolvedor, me diga o que aparece em Ajustes > Sobre."
+                        AlertDialog.Builder(this).setTitle("Janelas livres").setMessage(msg)
+                            .setPositiveButton(if (dev) "Opções do desenvolvedor" else "Sobre o dispositivo") { _, _ ->
+                                val acts = if (dev) listOf(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) else listOf(Settings.ACTION_DEVICE_INFO_SETTINGS, Settings.ACTION_SETTINGS)
+                                var ok = false
+                                for (a in acts) { if (ok) break; try { startActivity(Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); ok = true } catch (e: Exception) { } }
+                                if (!ok) toast("Abra Ajustes > Sobre o dispositivo")
+                            }
+                            .setNeutralButton(if (dev) "Sobre o dispositivo" else "Opções do desenvolvedor") { _, _ ->
+                                val a = if (dev) Settings.ACTION_DEVICE_INFO_SETTINGS else Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+                                try { startActivity(Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Não abriu: ative primeiro as opções do desenvolvedor") }
+                            }
+                            .setNegativeButton("Fechar", null).show()
+                    }
                     else -> { prefs.edit().putString("navapp", list[i]?.pkg ?: "").apply(); navLabel(); toast(if (list[i] == null) "Google Maps" else list[i]!!.label) }
                 }
             }.setNegativeButton("Fechar", null).show()
