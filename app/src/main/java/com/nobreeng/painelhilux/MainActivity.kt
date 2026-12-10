@@ -2460,11 +2460,20 @@ class MainActivity : Activity() {
                 val dist = if (sw > 0) Math.abs((sr / sw).toInt() - Color.red(refc)) + Math.abs((sg / sw).toInt() - Color.green(refc)) + Math.abs((sb / sw).toInt() - Color.blue(refc)) else 999
                 val bl = (Color.red(refc) * 30 + Color.green(refc) * 59 + Color.blue(refc) * 11) / 100
                 val force = dist < 110
+                val avgL = if (sw > 0) ((sr / sw) * 30 + (sg / sw) * 59 + (sb / sw) * 11) / 100 else 128L
+                // desenho claro demais sobre fundo claro (ex.: Z-Link): escurece e satura para ler bem
+                val boost = !force && Math.abs(avgL - bl) < 120
                 val fc = if (bl > 128) Color.parseColor("#22324A") else Color.WHITE
                 val glyph = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
                 val gp = IntArray(n * n) { k ->
                     val v = px[k]
-                    val rgb = if (force) fc else v
+                    val rgb = if (force) fc else if (boost) {
+                        var r0 = Color.red(v); var g0 = Color.green(v); var b0 = Color.blue(v)
+                        val m0 = (r0 + g0 + b0) / 3
+                        r0 = (m0 + (r0 - m0) * 2).coerceIn(0, 255); g0 = (m0 + (g0 - m0) * 2).coerceIn(0, 255); b0 = (m0 + (b0 - m0) * 2).coerceIn(0, 255)
+                        if (bl > 128) Color.rgb(r0 * 55 / 100, g0 * 55 / 100, b0 * 55 / 100)
+                        else Color.rgb((r0 * 14 / 10 + 50).coerceAtMost(255), (g0 * 14 / 10 + 50).coerceAtMost(255), (b0 * 14 / 10 + 50).coerceAtMost(255))
+                    } else v
                     (mask[k] shl 24) or (rgb and 0x00FFFFFF)
                 }
                 glyph.setPixels(gp, 0, n, 0, 0, n, n)
@@ -2521,7 +2530,7 @@ class MainActivity : Activity() {
                 slot.background = null
                 val img = ImageView(this)
                 if ((prefs.getString("iconstyle", "Padronizado") ?: "Padronizado") == "Padronizado") {
-                    img.setImageDrawable(tintIcon(if (a.pkg == packageName && a.cls.endsWith("DiagActivity")) diagGlyph else a.icon))
+                    img.setImageDrawable(tintIcon(if ((a.cls.endsWith("DiagActivity") || a.label.contains("Diagn", true))) diagGlyph else a.icon))
                     val sz = if (editNav) 40 else 46
                     slot.addView(img, FrameLayout.LayoutParams(d(sz), d(sz), Gravity.CENTER))
                 } else {
