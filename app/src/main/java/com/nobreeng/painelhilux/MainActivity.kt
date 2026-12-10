@@ -2395,55 +2395,75 @@ class MainActivity : Activity() {
         editPill?.let { (it.parent as? ViewGroup)?.removeView(it) }; editPill = null
         refreshNavSlots()
     }
-    private val tintCache = HashMap<Drawable, Drawable>()
+    private val tintCache = HashMap<Long, Drawable>()
+    private val iconBgNames = arrayOf("Azul", "Grafite", "Branco", "Verde", "Roxo", "Laranja", "Vermelho")
+    private val iconBgColors = intArrayOf(0xFF2C4F86.toInt(), 0xFF2B3340.toInt(), 0xFFF1F4F9.toInt(), 0xFF1F7A5A.toInt(), 0xFF5B3FA0.toInt(), 0xFFC96A1A.toInt(), 0xFFB23A3A.toInt())
+    private fun iconBg(): Int {
+        val n = prefs.getString("iconbg", "Azul") ?: "Azul"
+        val i = iconBgNames.indexOf(n)
+        return iconBgColors[if (i < 0) 0 else i]
+    }
 
-    /** Todo ícone vira o mesmo azulejo: fundo azul-escuro arredondado + desenho branco (tingido). */
-    private fun tintIcon(src: Drawable): Drawable = tintCache.getOrPut(src) {
-        try {
-            val n = 128
-            val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-            val c = android.graphics.Canvas(bmp)
-            val ob = src.copyBounds()
-            src.setBounds(0, 0, n, n); src.draw(c); src.bounds = ob
-            val px = IntArray(n * n); bmp.getPixels(px, 0, n, 0, 0, n, n)
-            var opaque = 0
-            for (v in px) if ((v ushr 24) > 200) opaque++
-            val solid = opaque > n * n * 0.85
-            // cor do fundo = média dos 4 cantos (só vale para ícones sem transparência)
-            var br = 0; var bgc = 0; var bb = 0
-            if (solid) {
-                val cs = intArrayOf(px[8 * n + 8], px[8 * n + n - 9], px[(n - 9) * n + 8], px[(n - 9) * n + n - 9])
-                for (v in cs) { br += Color.red(v); bgc += Color.green(v); bb += Color.blue(v) }
-                br /= 4; bgc /= 4; bb /= 4
-            }
-            val mask = IntArray(n * n)
-            var cov = 0
-            for (k in px.indices) {
-                val v = px[k]
-                val a = if (solid) {
-                    val dd = Math.abs(Color.red(v) - br) + Math.abs(Color.green(v) - bgc) + Math.abs(Color.blue(v) - bb)
-                    (dd * 255 / 150).coerceIn(0, 255)
-                } else (v ushr 24)
-                mask[k] = a
-                if (a > 128) cov++
-            }
-            // se quase tudo virou "desenho", usa o brilho para separar
-            if (cov > n * n * 0.8) for (k in px.indices) {
-                val v = px[k]; val l = (Color.red(v) * 30 + Color.green(v) * 59 + Color.blue(v) * 11) / 100
-                mask[k] = (mask[k] * (255 - l) / 255).coerceIn(0, 255)
-            }
-            val glyph = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-            val white = IntArray(n * n) { (mask[it] shl 24) or 0x00FFFFFF }
-            glyph.setPixels(white, 0, n, 0, 0, n, n)
-            val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-            val oc = android.graphics.Canvas(out)
-            val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
-            pt.color = Color.parseColor("#2C4F86")
-            oc.drawRoundRect(android.graphics.RectF(0f, 0f, n.toFloat(), n.toFloat()), n * 0.24f, n * 0.24f, pt)
-            val m = n * 0.17f
-            oc.drawBitmap(glyph, null, android.graphics.RectF(m, m, n - m, n - m), pt)
-            android.graphics.drawable.BitmapDrawable(resources, out)
-        } catch (e: Exception) { src }
+    /** Ícone padronizado: mesmo fundo e bordas arredondadas; o desenho mantém a cor original do app. */
+    private fun tintIcon(src: Drawable): Drawable {
+        val bgc = iconBg()
+        val key = System.identityHashCode(src).toLong() * 4294967311L + (bgc.toLong() and 0xFFFFFFFFL)
+        return tintCache.getOrPut(key) {
+            try {
+                val n = 128
+                val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+                val c = android.graphics.Canvas(bmp)
+                val ob = src.copyBounds()
+                src.setBounds(0, 0, n, n); src.draw(c); src.bounds = ob
+                val px = IntArray(n * n); bmp.getPixels(px, 0, n, 0, 0, n, n)
+                var opaque = 0
+                for (v in px) if ((v ushr 24) > 200) opaque++
+                val solid = opaque > n * n * 0.85
+                var br = 0; var bgg = 0; var bb = 0
+                if (solid) {
+                    val cs = intArrayOf(px[8 * n + 8], px[8 * n + n - 9], px[(n - 9) * n + 8], px[(n - 9) * n + n - 9])
+                    for (v in cs) { br += Color.red(v); bgg += Color.green(v); bb += Color.blue(v) }
+                    br /= 4; bgg /= 4; bb /= 4
+                }
+                val mask = IntArray(n * n)
+                var cov = 0
+                for (k in px.indices) {
+                    val v = px[k]
+                    val a = if (solid) {
+                        val dd = Math.abs(Color.red(v) - br) + Math.abs(Color.green(v) - bgg) + Math.abs(Color.blue(v) - bb)
+                        (dd * 255 / 150).coerceIn(0, 255)
+                    } else (v ushr 24)
+                    mask[k] = a
+                    if (a > 128) cov++
+                }
+                if (cov > n * n * 0.8) for (k in px.indices) {
+                    val v = px[k]; val l = (Color.red(v) * 30 + Color.green(v) * 59 + Color.blue(v) * 11) / 100
+                    mask[k] = (mask[k] * (255 - l) / 255).coerceIn(0, 255)
+                }
+                // luminosidade média do desenho: se ficar parecida com o fundo, vira branco/escuro para aparecer
+                var sl = 0L; var sw = 0L
+                for (k in px.indices) { val a = mask[k]; if (a > 40) { val v = px[k]; sl += ((Color.red(v) * 30 + Color.green(v) * 59 + Color.blue(v) * 11) / 100) * a.toLong(); sw += a } }
+                val gl = if (sw > 0) (sl / sw).toInt() else 255
+                val bl = (Color.red(bgc) * 30 + Color.green(bgc) * 59 + Color.blue(bgc) * 11) / 100
+                val force = Math.abs(gl - bl) < 70
+                val fc = if (bl > 128) Color.parseColor("#22324A") else Color.WHITE
+                val glyph = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+                val gp = IntArray(n * n) { k ->
+                    val v = px[k]
+                    val rgb = if (force) fc else v
+                    (mask[k] shl 24) or (rgb and 0x00FFFFFF)
+                }
+                glyph.setPixels(gp, 0, n, 0, 0, n, n)
+                val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+                val oc = android.graphics.Canvas(out)
+                val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+                pt.color = bgc
+                oc.drawRoundRect(android.graphics.RectF(0f, 0f, n.toFloat(), n.toFloat()), n * 0.24f, n * 0.24f, pt)
+                val m = n * 0.17f
+                oc.drawBitmap(glyph, null, android.graphics.RectF(m, m, n - m, n - m), pt)
+                android.graphics.drawable.BitmapDrawable(resources, out)
+            } catch (e: Exception) { src }
+        }
     }
 
     private fun slotMenu(i: Int) {
@@ -2486,7 +2506,7 @@ class MainActivity : Activity() {
             if (a != null) {
                 slot.background = null
                 val img = ImageView(this)
-                if (prefs.getBoolean("dockTint", true)) {
+                if ((prefs.getString("iconstyle", "Padronizado") ?: "Padronizado") == "Padronizado") {
                     img.setImageDrawable(tintIcon(a.icon))
                     val sz = if (editNav) 40 else 46
                     slot.addView(img, FrameLayout.LayoutParams(d(sz), d(sz), Gravity.CENTER))
@@ -2756,7 +2776,6 @@ class MainActivity : Activity() {
     private fun togSet(key: String, v: Boolean) {
         if (key == "@mic") { toggleMic(); return }
         prefs.edit().putBoolean(key, v).apply()
-        if (key == "dockTint") refreshNavSlots()
         if (key == "mapgoogle") applyMapGoogle(true)
         if (key == "dock") for (s in navSlots) s.visibility = if (v) View.VISIBLE else View.GONE
         if (key.startsWith("show_")) applyCards()
@@ -2937,7 +2956,6 @@ class MainActivity : Activity() {
                     tog("Modo dirigindo (mapa grande em movimento)", "drive", true),
                     tog("Mostrar limite de velocidade da via", "speedlim", true),
                     tog("Mostrar atalhos na barra inferior", "dock", true),
-                    tog("Ícones padronizados (tingidos) na barra", "dockTint", true),
                     nav("Atalho 1", appName(0)) { pickNavApp(0) },
                     nav("Atalho 2", appName(1)) { pickNavApp(1) },
                     nav("Atalho 3", appName(2)) { pickNavApp(2) },
@@ -2946,6 +2964,10 @@ class MainActivity : Activity() {
                     nav("Restaurar atalhos padrão") {
                         prefs.edit().remove("nav0").remove("nav1").remove("nav2").remove("nav3").remove("nav4").apply(); refreshNavSlots(); renderSettings(); toast("Atalhos restaurados")
                     }) },
+                SPage("Ícones") { listOf(
+                    sec("Barra de atalhos"),
+                    seg("Estilo dos ícones", "iconstyle", arrayOf("Original", "Padronizado")),
+                    seg("Cor do fundo", "iconbg", iconBgNames)) },
                 SPage("Apps") { listOf(
                     sec("Menu de apps"),
                     nav("Apps favoritos", "") { closeSettingsScreen(); tab = 1; refreshApps(); openDrawer() },
@@ -3317,7 +3339,7 @@ class MainActivity : Activity() {
                     t.gravity = Gravity.CENTER
                     t.setPadding(d(16), d(7), d(16), d(7))
                     if (on) t.background = bg(ACCENT, 8)
-                    t.setOnClickListener { prefs.edit().putString(key, o).apply(); renderSettings() }
+                    t.setOnClickListener { prefs.edit().putString(key, o).apply(); if (key.startsWith("icon")) refreshNavSlots(); renderSettings() }
                     box.addView(t)
                 }
                 row.addView(box)
