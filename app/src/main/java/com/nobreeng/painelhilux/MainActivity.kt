@@ -247,7 +247,19 @@ class MainActivity : Activity() {
 
     // ---------- ciclo de vida ----------
 
+    private var winTryAt = 0L
+
+    override fun onStop() {
+        super.onStop()
+        // o app do mapa abriu e o Painel saiu de cena em menos de 2,5 s: o Android o abriu em tela cheia
+        if (winTryAt > 0 && SystemClock.elapsedRealtime() - winTryAt < 2500) {
+            winTryAt = 0
+            prefs.edit().putInt("mapwinFails", prefs.getInt("mapwinFails", 0) + 1).apply()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        HiddenApi.unseal()
         super.onCreate(savedInstanceState)
         hideBars()
         window.statusBarColor = Color.TRANSPARENT
@@ -1802,7 +1814,7 @@ class MainActivity : Activity() {
                 when {
                     i == list.size -> { prefs.edit().putBoolean("mapwin", !win).apply(); toast(if (!win) "Ligado: o ↗ abre o app dentro do cartão, se o Android permitir" else "Desligado") }
                     i == list.size + 1 -> AlertDialog.Builder(this).setTitle("Janelas livres")
-                        .setMessage("Para o app abrir dentro do cartão o Android precisa de janelas livres:\n\n1. Opções do desenvolvedor → ligue \"Ativar janelas de forma livre\" e \"Forçar atividades a serem redimensionáveis\".\n2. Reinicie a multimídia.\n3. Aqui, ligue \"Janela sobre o cartão\" e toque no ↗.\n\nÉ experimental: se a unidade não suportar, o app abre em tela cheia como antes.")
+                        .setMessage("Para o app abrir dentro do cartão o Android precisa de janelas livres.\n\nSituação agora: " + (if (freeformOn()) "janelas livres LIGADAS ✔" else "janelas livres DESLIGADAS ✘") + "\n\n1. Opções do desenvolvedor → ligue \"Ativar janelas de forma livre\" e \"Forçar atividades a serem redimensionáveis\".\n2. Reinicie a multimídia.\n3. Aqui, ligue \"Janela sobre o cartão\" e toque no ↗.\n\nÉ experimental: se a unidade não suportar, o app abre em tela cheia como antes.")
                         .setPositiveButton("Opções do desenvolvedor") { _, _ -> try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) } catch (e: Exception) { toast("Abra Ajustes > Sobre e toque 7x em Número da versão") } }
                         .setNegativeButton("Fechar", null).show()
                     else -> { prefs.edit().putString("navapp", list[i]?.pkg ?: "").apply(); navLabel(); toast(if (list[i] == null) "Google Maps" else list[i]!!.label) }
@@ -1852,14 +1864,30 @@ class MainActivity : Activity() {
 
     // abre a rota no Google Maps (mostra o trânsito em tempo real)
     /** Janela sobre o cartão do mapa (precisa de "janelas de forma livre" ligadas no Android). */
+    private fun freeformOn(): Boolean {
+        val feat = packageManager.hasSystemFeature("android.software.freeform_window_management")
+        val gl = try { Settings.Global.getInt(contentResolver, "enable_freeform_support", 0) == 1 } catch (e: Exception) { false }
+        return feat || gl
+    }
+
     private fun startMap(i: Intent) {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (prefs.getBoolean("mapwin", false)) {
             try {
+                HiddenApi.unseal()
                 val r = Rect(); mapCard.getGlobalVisibleRect(r)
                 val o = android.app.ActivityOptions.makeBasic().setLaunchBounds(r)
-                try { android.app.ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 5) } catch (e: Throwable) { }
-                startActivity(i, o.toBundle()); return
+                try {
+                    val m = android.app.ActivityOptions::class.java.getDeclaredMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
+                    m.isAccessible = true; m.invoke(o, 5)
+                } catch (e: Throwable) { }
+                winTryAt = SystemClock.elapsedRealtime()
+                startActivity(i, o.toBundle())
+                ui.postDelayed({
+                    if (winTryAt == 0L) toast(if (freeformOn()) "O Android abriu em tela cheia. Segure o ↗ > Como ativar" else "Abriu em tela cheia: ligue as janelas livres e reinicie (segure o ↗ > Como ativar)")
+                    winTryAt = 0
+                }, 2700)
+                return
             } catch (e: Exception) { }
         }
         startActivity(i)
