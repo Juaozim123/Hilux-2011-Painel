@@ -2332,24 +2332,51 @@ class MainActivity : Activity() {
     }
     private val tintCache = HashMap<Drawable, Drawable>()
 
-    /** Deixa o ícone de qualquer app no mesmo estilo: dois tons de azul (tingido). */
+    /** Todo ícone vira o mesmo azulejo: fundo azul-escuro arredondado + desenho branco (tingido). */
     private fun tintIcon(src: Drawable): Drawable = tintCache.getOrPut(src) {
         try {
             val n = 128
             val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
             val c = android.graphics.Canvas(bmp)
-            val old = src.copyBounds()
-            src.setBounds(0, 0, n, n); src.draw(c); src.bounds = old
-            val dk = Color.parseColor("#2C4F86"); val lt = Color.parseColor("#E4EDFA")
-            val m = floatArrayOf(
-                0.30f * (Color.red(lt) - Color.red(dk)) / 255f, 0.59f * (Color.red(lt) - Color.red(dk)) / 255f, 0.11f * (Color.red(lt) - Color.red(dk)) / 255f, 0f, Color.red(dk).toFloat(),
-                0.30f * (Color.green(lt) - Color.green(dk)) / 255f, 0.59f * (Color.green(lt) - Color.green(dk)) / 255f, 0.11f * (Color.green(lt) - Color.green(dk)) / 255f, 0f, Color.green(dk).toFloat(),
-                0.30f * (Color.blue(lt) - Color.blue(dk)) / 255f, 0.59f * (Color.blue(lt) - Color.blue(dk)) / 255f, 0.11f * (Color.blue(lt) - Color.blue(dk)) / 255f, 0f, Color.blue(dk).toFloat(),
-                0f, 0f, 0f, 1f, 0f)
+            val ob = src.copyBounds()
+            src.setBounds(0, 0, n, n); src.draw(c); src.bounds = ob
+            val px = IntArray(n * n); bmp.getPixels(px, 0, n, 0, 0, n, n)
+            var opaque = 0
+            for (v in px) if ((v ushr 24) > 200) opaque++
+            val solid = opaque > n * n * 0.85
+            // cor do fundo = média dos 4 cantos (só vale para ícones sem transparência)
+            var br = 0; var bgc = 0; var bb = 0
+            if (solid) {
+                val cs = intArrayOf(px[8 * n + 8], px[8 * n + n - 9], px[(n - 9) * n + 8], px[(n - 9) * n + n - 9])
+                for (v in cs) { br += Color.red(v); bgc += Color.green(v); bb += Color.blue(v) }
+                br /= 4; bgc /= 4; bb /= 4
+            }
+            val mask = IntArray(n * n)
+            var cov = 0
+            for (k in px.indices) {
+                val v = px[k]
+                val a = if (solid) {
+                    val dd = Math.abs(Color.red(v) - br) + Math.abs(Color.green(v) - bgc) + Math.abs(Color.blue(v) - bb)
+                    (dd * 255 / 150).coerceIn(0, 255)
+                } else (v ushr 24)
+                mask[k] = a
+                if (a > 128) cov++
+            }
+            // se quase tudo virou "desenho", usa o brilho para separar
+            if (cov > n * n * 0.8) for (k in px.indices) {
+                val v = px[k]; val l = (Color.red(v) * 30 + Color.green(v) * 59 + Color.blue(v) * 11) / 100
+                mask[k] = (mask[k] * (255 - l) / 255).coerceIn(0, 255)
+            }
+            val glyph = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+            val white = IntArray(n * n) { (mask[it] shl 24) or 0x00FFFFFF }
+            glyph.setPixels(white, 0, n, 0, 0, n, n)
             val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-            val pt = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
-            pt.colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(m))
-            android.graphics.Canvas(out).drawBitmap(bmp, 0f, 0f, pt)
+            val oc = android.graphics.Canvas(out)
+            val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+            pt.color = Color.parseColor("#2C4F86")
+            oc.drawRoundRect(android.graphics.RectF(0f, 0f, n.toFloat(), n.toFloat()), n * 0.24f, n * 0.24f, pt)
+            val m = n * 0.17f
+            oc.drawBitmap(glyph, null, android.graphics.RectF(m, m, n - m, n - m), pt)
             android.graphics.drawable.BitmapDrawable(resources, out)
         } catch (e: Exception) { src }
     }
@@ -2396,8 +2423,8 @@ class MainActivity : Activity() {
                 val img = ImageView(this)
                 if (prefs.getBoolean("dockTint", true)) {
                     img.setImageDrawable(tintIcon(a.icon))
-                    slot.background = bg(Color.parseColor("#EDF2FA"), 12)
-                    slot.addView(img, FrameLayout.LayoutParams(d(32), d(32), Gravity.CENTER))
+                    val sz = if (editNav) 40 else 46
+                    slot.addView(img, FrameLayout.LayoutParams(d(sz), d(sz), Gravity.CENTER))
                 } else {
                     img.setImageDrawable(a.icon)
                     slot.addView(img, FrameLayout.LayoutParams(d(42), d(42), Gravity.CENTER))
