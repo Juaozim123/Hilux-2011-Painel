@@ -2398,7 +2398,7 @@ class MainActivity : Activity() {
     }
     private val tintCache = HashMap<Long, Drawable>()
     private val diagGlyph = DiagGlyph()
-    private val iconBgNames = arrayOf("Azul", "Grafite", "Branco", "Verde", "Roxo", "Laranja", "Vermelho", "Transparente")
+    private val iconBgNames = arrayOf("Azul", "Grafite", "Branco", "Verde", "Roxo", "Laranja", "Vermelho", "Sem fundo")
     private val iconBgColors = intArrayOf(0xFF2C4F86.toInt(), 0xFF2B3340.toInt(), 0xFFF1F4F9.toInt(), 0xFF1F7A5A.toInt(), 0xFF5B3FA0.toInt(), 0xFFC96A1A.toInt(), 0xFFB23A3A.toInt(), 0)
     private fun iconBg(): Int {
         val n = prefs.getString("iconbg", "Azul") ?: "Azul"
@@ -2483,7 +2483,8 @@ class MainActivity : Activity() {
                 pt.color = bgc
                 if (!trans) oc.drawRoundRect(android.graphics.RectF(0f, 0f, n.toFloat(), n.toFloat()), n * 0.24f, n * 0.24f, pt)
                 val m = if (trans) n * 0.06f else n * 0.17f
-                oc.drawBitmap(glyph, null, android.graphics.RectF(m, m, n - m, n - m), pt)
+                val pb = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+                oc.drawBitmap(glyph, null, android.graphics.RectF(m, m, n - m, n - m), pb)
                 android.graphics.drawable.BitmapDrawable(resources, out)
             } catch (e: Exception) { src }
         }
