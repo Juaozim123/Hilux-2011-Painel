@@ -248,6 +248,7 @@ class MainActivity : Activity() {
     // ---------- ciclo de vida ----------
 
     private var winTryAt = 0L
+    private var lastAutoWin = 0L
 
     override fun onStop() {
         super.onStop()
@@ -362,6 +363,13 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideBars()
+        // com a janela ligada, o Google Maps abre sozinho sobre o cartão ao voltar para a tela inicial
+        if (prefs.getBoolean("mapwin", false) && SystemClock.elapsedRealtime() - lastAutoWin > 20000) {
+            lastAutoWin = SystemClock.elapsedRealtime()
+            ui.postDelayed({
+                try { launchPkg(navEntry()?.pkg ?: "com.google.android.apps.maps") } catch (e: Exception) { }
+            }, 900)
+        }
         if (listenerOk()) try { NotificationListenerService.requestRebind(ComponentName(this, MusicListener::class.java)) } catch (e: Exception) { }
         apps = AppUtils.listApps(this)
         adapter.update(apps)
