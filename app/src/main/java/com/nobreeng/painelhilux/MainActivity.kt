@@ -1913,12 +1913,13 @@ class MainActivity : Activity() {
                 val loc = IntArray(2); mapCard.getLocationOnScreen(loc)
                 val r = Rect(loc[0], loc[1], loc[0] + (mapCard.width * mapCard.scaleX).toInt(), loc[1] + (mapCard.height * mapCard.scaleY).toInt())
                 val o = android.app.ActivityOptions.makeBasic().setLaunchBounds(r)
+                var modo = "modo livre ok"
                 try {
                     val m = android.app.ActivityOptions::class.java.getDeclaredMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
                     m.isAccessible = true; m.invoke(o, 5)
-                } catch (e: Throwable) { }
+                } catch (e: Throwable) { modo = "modo livre ERRO: " + (e.cause ?: e).javaClass.simpleName }
                 winTryAt = SystemClock.elapsedRealtime()
-                toast("Janela: " + r.left + "," + r.top + " → " + r.right + "," + r.bottom + "  (tela " + resources.displayMetrics.widthPixels + "×" + resources.displayMetrics.heightPixels + ")")
+                toast(modo + " · Janela: " + r.left + "," + r.top + " → " + r.right + "," + r.bottom + "  (tela " + resources.displayMetrics.widthPixels + "×" + resources.displayMetrics.heightPixels + ")")
                 startActivity(i, o.toBundle())
                 ui.postDelayed({
                     if (winTryAt == 0L) toast(if (freeformOn()) "O Android abriu em tela cheia. Segure o ↗ > Como ativar" else "Abriu em tela cheia: ligue as janelas livres e reinicie (segure o ↗ > Como ativar)")
@@ -2416,36 +2417,36 @@ class MainActivity : Activity() {
                 val ob = src.copyBounds()
                 src.setBounds(0, 0, n, n); src.draw(c); src.bounds = ob
                 val px = IntArray(n * n); bmp.getPixels(px, 0, n, 0, 0, n, n)
+                // 1) o ícone tem um fundo próprio (cor dominante)? então só o desenho passa
                 var opaque = 0
-                for (v in px) if ((v ushr 24) > 200) opaque++
-                val solid = opaque > n * n * 0.85
-                var br = 0; var bgg = 0; var bb = 0
-                if (solid) {
-                    val cs = intArrayOf(px[8 * n + 8], px[8 * n + n - 9], px[(n - 9) * n + 8], px[(n - 9) * n + n - 9])
-                    for (v in cs) { br += Color.red(v); bgg += Color.green(v); bb += Color.blue(v) }
-                    br /= 4; bgg /= 4; bb /= 4
+                val hist = HashMap<Int, IntArray>()
+                for (v in px) if ((v ushr 24) > 200) {
+                    opaque++
+                    val kq = ((Color.red(v) shr 4) shl 8) or ((Color.green(v) shr 4) shl 4) or (Color.blue(v) shr 4)
+                    val h = hist.getOrPut(kq) { IntArray(4) }
+                    h[0]++; h[1] += Color.red(v); h[2] += Color.green(v); h[3] += Color.blue(v)
                 }
+                var dom: IntArray? = null
+                for (h in hist.values) if (dom == null || h[0] > dom[0]) dom = h
+                val hasBg = dom != null && opaque > n * n * 0.55 && dom[0] > opaque * 0.4
+                val br = if (hasBg) dom!![1] / dom[0] else 0
+                val bgg = if (hasBg) dom!![2] / dom[0] else 0
+                val bb = if (hasBg) dom!![3] / dom[0] else 0
                 val mask = IntArray(n * n)
-                var cov = 0
                 for (k in px.indices) {
                     val v = px[k]
-                    val a = if (solid) {
+                    val al = (v ushr 24)
+                    mask[k] = if (hasBg) {
                         val dd = Math.abs(Color.red(v) - br) + Math.abs(Color.green(v) - bgg) + Math.abs(Color.blue(v) - bb)
-                        (dd * 255 / 150).coerceIn(0, 255)
-                    } else (v ushr 24)
-                    mask[k] = a
-                    if (a > 128) cov++
+                        (dd * 255 / 150).coerceIn(0, 255) * al / 255
+                    } else al
                 }
-                if (cov > n * n * 0.8) for (k in px.indices) {
-                    val v = px[k]; val l = (Color.red(v) * 30 + Color.green(v) * 59 + Color.blue(v) * 11) / 100
-                    mask[k] = (mask[k] * (255 - l) / 255).coerceIn(0, 255)
-                }
-                // luminosidade média do desenho: se ficar parecida com o fundo, vira branco/escuro para aparecer
-                var sl = 0L; var sw = 0L
-                for (k in px.indices) { val a = mask[k]; if (a > 40) { val v = px[k]; sl += ((Color.red(v) * 30 + Color.green(v) * 59 + Color.blue(v) * 11) / 100) * a.toLong(); sw += a } }
-                val gl = if (sw > 0) (sl / sw).toInt() else 255
+                // 2) cor média do desenho; se for parecida com o fundo escolhido, usa branco/escuro
+                var sr = 0L; var sg = 0L; var sb = 0L; var sw = 0L
+                for (k in px.indices) { val a2 = mask[k]; if (a2 > 40) { val v = px[k]; sr += Color.red(v) * a2.toLong(); sg += Color.green(v) * a2.toLong(); sb += Color.blue(v) * a2.toLong(); sw += a2 } }
+                val dist = if (sw > 0) Math.abs((sr / sw).toInt() - Color.red(bgc)) + Math.abs((sg / sw).toInt() - Color.green(bgc)) + Math.abs((sb / sw).toInt() - Color.blue(bgc)) else 999
                 val bl = (Color.red(bgc) * 30 + Color.green(bgc) * 59 + Color.blue(bgc) * 11) / 100
-                val force = Math.abs(gl - bl) < 70
+                val force = dist < 110
                 val fc = if (bl > 128) Color.parseColor("#22324A") else Color.WHITE
                 val glyph = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
                 val gp = IntArray(n * n) { k ->
