@@ -363,8 +363,9 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideBars()
-        // com a janela ligada, o Google Maps abre sozinho sobre o cartão ao voltar para a tela inicial
-        if (prefs.getBoolean("mapwin", false) && SystemClock.elapsedRealtime() - lastAutoWin > 20000) {
+        // com a opção ligada, o mapa do Painel some e o Google Maps abre sozinho na posição dele
+        applyMapGoogle(false)
+        if (prefs.getBoolean("mapgoogle", false) && SystemClock.elapsedRealtime() - lastAutoWin > 20000) {
             lastAutoWin = SystemClock.elapsedRealtime()
             ui.postDelayed({
                 try { launchPkg(navEntry()?.pkg ?: "com.google.android.apps.maps") } catch (e: Exception) { }
@@ -1810,47 +1811,50 @@ class MainActivity : Activity() {
     private fun navLabel() { gBtn?.contentDescription = "Abrir no " + (navEntry()?.label ?: "Google") }
     private fun pickNavApp() {
         val c = apps.filter { it.pkg in navKnown || it.label.contains("Waze", true) || it.label.contains("Maps", true) || it.label.contains("Mapa", true) || it.label.contains("Navega", true) || it.label.contains("GPS", true) }.distinctBy { it.pkg }
-        val others = c.filter { it.pkg != "com.google.android.apps.maps" }
-        val win = prefs.getBoolean("mapwin", false)
-        val cur = prefs.getString("navapp", "") ?: ""
-        val names = ArrayList<String>()
-        names.add((if (!win) "✔  " else "") + "Mapa do Painel (rota e trânsito)")
-        names.add((if (win && cur.isEmpty()) "✔  " else "") + "Google Maps em janela no cartão")
-        others.forEach { names.add((if (win && cur == it.pkg) "✔  " else "") + it.label + " em janela no cartão") }
-        names.add("Como ativar as janelas livres")
-        AlertDialog.Builder(this).setTitle("Mapa do cartão")
+        val names = ArrayList<String>(); names.add("Google Maps (padrão)")
+        val list = ArrayList<AppEntry?>(); list.add(null)
+        c.filter { it.pkg != "com.google.android.apps.maps" }.forEach { names.add(it.label); list.add(it) }
+        AlertDialog.Builder(this).setTitle("Abrir o mapa com…")
             .setItems(names.toTypedArray()) { _, i ->
-                when {
-                    i == 0 -> { prefs.edit().putBoolean("mapwin", false).apply(); navLabel(); toast("Mapa do Painel. Feche a janela do Maps no Recentes se ainda estiver aberta") }
-                    i == names.size - 1 -> {
-                        val dev = try { Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1 } catch (e: Exception) { false }
-                        val msg = "Situação agora:\n• Opções do desenvolvedor: " + (if (dev) "LIGADAS ✔" else "DESLIGADAS ✘") +
-                            "\n• Janelas livres: " + (if (freeformOn()) "LIGADAS ✔" else "DESLIGADAS ✘") + "\n\n" +
-                            (if (!dev) "1. Toque em \"Sobre o dispositivo\" (abaixo) e toque 7 vezes seguidas em \"Número da versão\" (ou \"Versão do sistema\"). Aparece \"Você agora é um desenvolvedor\".\n2. Volte aqui e toque em \"Opções do desenvolvedor\".\n"
-                            else "1. Toque em \"Opções do desenvolvedor\" (abaixo).\n") +
-                            "3. Ligue \"Ativar janelas de forma livre\" e \"Forçar atividades a serem redimensionáveis\".\n4. Reinicie a multimídia.\n5. Aqui, ligue \"Janela sobre o cartão\" e toque no ↗.\n\nSe a sua multimídia esconder o menu de desenvolvedor, me diga o que aparece em Ajustes > Sobre."
-                        AlertDialog.Builder(this).setTitle("Janelas livres").setMessage(msg)
-                            .setPositiveButton(if (dev) "Opções do desenvolvedor" else "Sobre o dispositivo") { _, _ ->
-                                val acts = if (dev) listOf(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) else listOf(Settings.ACTION_DEVICE_INFO_SETTINGS, Settings.ACTION_SETTINGS)
-                                var ok = false
-                                for (a in acts) { if (ok) break; try { startActivity(Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); ok = true } catch (e: Exception) { } }
-                                if (!ok) toast("Abra Ajustes > Sobre o dispositivo")
-                            }
-                            .setNeutralButton(if (dev) "Sobre o dispositivo" else "Opções do desenvolvedor") { _, _ ->
-                                val a = if (dev) Settings.ACTION_DEVICE_INFO_SETTINGS else Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
-                                try { startActivity(Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Não abriu: ative primeiro as opções do desenvolvedor") }
-                            }
-                            .setNegativeButton("Fechar", null).show()
-                    
-                    }
-                    else -> {
-                        val pk = if (i == 1) "" else others[i - 2].pkg
-                        prefs.edit().putString("navapp", pk).putBoolean("mapwin", true).apply(); navLabel()
-                        lastAutoWin = SystemClock.elapsedRealtime()
-                        launchPkg(if (pk.isEmpty()) "com.google.android.apps.maps" else pk)
-                    }
-                }
+                prefs.edit().putString("navapp", list[i]?.pkg ?: "").apply(); navLabel()
+                toast(if (list[i] == null) "Google Maps" else list[i]!!.label)
             }.setNegativeButton("Fechar", null).show()
+    }
+
+    /** Ajuda das janelas livres (aberta pelas configurações). */
+    private fun freeformHelp() {
+        val dev = try { Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1 } catch (e: Exception) { false }
+        val msg = "Situação agora:\n• Opções do desenvolvedor: " + (if (dev) "LIGADAS ✔" else "DESLIGADAS ✘") +
+            "\n• Janelas livres: " + (if (freeformOn()) "LIGADAS ✔" else "DESLIGADAS ✘") + "\n\n" +
+            (if (!dev) "1. Toque em \"Sobre o dispositivo\" (abaixo) e toque 7 vezes seguidas em \"Número da versão\" (ou \"Versão do sistema\"). Aparece \"Você agora é um desenvolvedor\".\n2. Volte aqui e toque em \"Opções do desenvolvedor\".\n"
+            else "1. Toque em \"Opções do desenvolvedor\" (abaixo).\n") +
+            "3. Ligue \"Ativar janelas de forma livre\" e \"Forçar atividades a serem redimensionáveis\".\n4. Reinicie a multimídia.\n5. Aqui, ligue \"Janela sobre o cartão\" e toque no ↗.\n\nSe a sua multimídia esconder o menu de desenvolvedor, me diga o que aparece em Ajustes > Sobre."
+        AlertDialog.Builder(this).setTitle("Janelas livres").setMessage(msg)
+            .setPositiveButton(if (dev) "Opções do desenvolvedor" else "Sobre o dispositivo") { _, _ ->
+                val acts = if (dev) listOf(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) else listOf(Settings.ACTION_DEVICE_INFO_SETTINGS, Settings.ACTION_SETTINGS)
+                var ok = false
+                for (a in acts) { if (ok) break; try { startActivity(Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); ok = true } catch (e: Exception) { } }
+                if (!ok) toast("Abra Ajustes > Sobre o dispositivo")
+            }
+            .setNeutralButton(if (dev) "Sobre o dispositivo" else "Opções do desenvolvedor") { _, _ ->
+                val a = if (dev) Settings.ACTION_DEVICE_INFO_SETTINGS else Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+                try { startActivity(Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Não abriu: ative primeiro as opções do desenvolvedor") }
+            }
+            .setNegativeButton("Fechar", null).show()
+                    
+                    
+    }
+
+    /** Opção "Google Maps no lugar do mapa prévia": esconde o mapa do Painel e abre o Maps na posição dele. */
+    private fun applyMapGoogle(launch: Boolean) {
+        val on = prefs.getBoolean("mapgoogle", false)
+        prefs.edit().putBoolean("mapwin", on).apply()
+        if (!::mapCard.isInitialized) return
+        mapCard.visibility = if (on) View.INVISIBLE else View.VISIBLE
+        if (on && launch) {
+            lastAutoWin = SystemClock.elapsedRealtime()
+            ui.postDelayed({ try { launchPkg(navEntry()?.pkg ?: "com.google.android.apps.maps") } catch (e: Exception) { } }, 500)
+        } else if (!on && launch) toast("Mapa do Painel de volta. Feche a janela do Google Maps no Recentes")
     }
 
     private var geoFor = ""
@@ -1906,7 +1910,8 @@ class MainActivity : Activity() {
         if (prefs.getBoolean("mapwin", false)) {
             try {
                 HiddenApi.unseal()
-                val r = Rect(); mapCard.getGlobalVisibleRect(r)
+                val loc = IntArray(2); mapCard.getLocationOnScreen(loc)
+                val r = Rect(loc[0], loc[1], loc[0] + (mapCard.width * mapCard.scaleX).toInt(), loc[1] + (mapCard.height * mapCard.scaleY).toInt())
                 val o = android.app.ActivityOptions.makeBasic().setLaunchBounds(r)
                 try {
                     val m = android.app.ActivityOptions::class.java.getDeclaredMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
@@ -2752,6 +2757,7 @@ class MainActivity : Activity() {
         if (key == "@mic") { toggleMic(); return }
         prefs.edit().putBoolean(key, v).apply()
         if (key == "dockTint") refreshNavSlots()
+        if (key == "mapgoogle") applyMapGoogle(true)
         if (key == "dock") for (s in navSlots) s.visibility = if (v) View.VISIBLE else View.GONE
         if (key.startsWith("show_")) applyCards()
     }
@@ -2968,6 +2974,8 @@ class MainActivity : Activity() {
                     soon("Fundo por terreno (câmera)")) },
                 SPage("Mapa") { listOf(
                     sec("Rota e trânsito na tela inicial"),
+                    tog("Google Maps no lugar do mapa prévia", "mapgoogle", false),
+                    nav("Ativar janelas livres (ajuda)", if (freeformOn()) "Ligadas" else "Desligadas") { freeformHelp() },
                     nav("Chave TomTom (trânsito ao vivo)", if ((prefs.getString("tomtom_key", "") ?: "").isNotEmpty()) "Configurada" else "Não configurada") {
                         askDestination("Cole a chave TomTom", prefs.getString("tomtom_key", "") ?: "") { k -> prefs.edit().putString("tomtom_key", k.trim()).apply(); renderSettings() }
                     },
