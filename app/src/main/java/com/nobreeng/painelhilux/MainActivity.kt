@@ -2397,8 +2397,9 @@ class MainActivity : Activity() {
         refreshNavSlots()
     }
     private val tintCache = HashMap<Long, Drawable>()
-    private val iconBgNames = arrayOf("Azul", "Grafite", "Branco", "Verde", "Roxo", "Laranja", "Vermelho")
-    private val iconBgColors = intArrayOf(0xFF2C4F86.toInt(), 0xFF2B3340.toInt(), 0xFFF1F4F9.toInt(), 0xFF1F7A5A.toInt(), 0xFF5B3FA0.toInt(), 0xFFC96A1A.toInt(), 0xFFB23A3A.toInt())
+    private val diagGlyph = DiagGlyph()
+    private val iconBgNames = arrayOf("Azul", "Grafite", "Branco", "Verde", "Roxo", "Laranja", "Vermelho", "Transparente")
+    private val iconBgColors = intArrayOf(0xFF2C4F86.toInt(), 0xFF2B3340.toInt(), 0xFFF1F4F9.toInt(), 0xFF1F7A5A.toInt(), 0xFF5B3FA0.toInt(), 0xFFC96A1A.toInt(), 0xFFB23A3A.toInt(), 0)
     private fun iconBg(): Int {
         val n = prefs.getString("iconbg", "Azul") ?: "Azul"
         val i = iconBgNames.indexOf(n)
@@ -2408,14 +2409,24 @@ class MainActivity : Activity() {
     /** Ícone padronizado: mesmo fundo e bordas arredondadas; o desenho mantém a cor original do app. */
     private fun tintIcon(src: Drawable): Drawable {
         val bgc = iconBg()
-        val key = System.identityHashCode(src).toLong() * 4294967311L + (bgc.toLong() and 0xFFFFFFFFL)
+        val key = (if (src is RadioGlyph || src is DiagGlyph) src.javaClass.name.hashCode() else System.identityHashCode(src)).toLong() * 4294967311L + (bgc.toLong() and 0xFFFFFFFFL)
         return tintCache.getOrPut(key) {
             try {
                 val n = 128
                 val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
                 val c = android.graphics.Canvas(bmp)
-                val ob = src.copyBounds()
-                src.setBounds(0, 0, n, n); src.draw(c); src.bounds = ob
+                if (src is RadioGlyph || src is DiagGlyph) {
+                    // desenhados direto: só as linhas, sem fundo para eliminar
+                    val gp0 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                    gp0.style = android.graphics.Paint.Style.STROKE; gp0.strokeWidth = 1.9f
+                    gp0.strokeCap = android.graphics.Paint.Cap.ROUND; gp0.strokeJoin = android.graphics.Paint.Join.ROUND
+                    c.save(); c.scale(n / 24f, n / 24f)
+                    if (src is RadioGlyph) { gp0.color = 0xFFF0993A.toInt(); drawRadio(c, gp0) } else { gp0.color = 0xFF27C3D6.toInt(); drawDiag(c, gp0) }
+                    c.restore()
+                } else {
+                    val ob = src.copyBounds()
+                    src.setBounds(0, 0, n, n); src.draw(c); src.bounds = ob
+                }
                 val px = IntArray(n * n); bmp.getPixels(px, 0, n, 0, 0, n, n)
                 // 1) o ícone tem um fundo próprio (cor dominante)? então só o desenho passa
                 var opaque = 0
@@ -2444,8 +2455,10 @@ class MainActivity : Activity() {
                 // 2) cor média do desenho; se for parecida com o fundo escolhido, usa branco/escuro
                 var sr = 0L; var sg = 0L; var sb = 0L; var sw = 0L
                 for (k in px.indices) { val a2 = mask[k]; if (a2 > 40) { val v = px[k]; sr += Color.red(v) * a2.toLong(); sg += Color.green(v) * a2.toLong(); sb += Color.blue(v) * a2.toLong(); sw += a2 } }
-                val dist = if (sw > 0) Math.abs((sr / sw).toInt() - Color.red(bgc)) + Math.abs((sg / sw).toInt() - Color.green(bgc)) + Math.abs((sb / sw).toInt() - Color.blue(bgc)) else 999
-                val bl = (Color.red(bgc) * 30 + Color.green(bgc) * 59 + Color.blue(bgc) * 11) / 100
+                val trans = bgc == 0
+                val refc = if (trans) 0xFFEDF2FA.toInt() else bgc
+                val dist = if (sw > 0) Math.abs((sr / sw).toInt() - Color.red(refc)) + Math.abs((sg / sw).toInt() - Color.green(refc)) + Math.abs((sb / sw).toInt() - Color.blue(refc)) else 999
+                val bl = (Color.red(refc) * 30 + Color.green(refc) * 59 + Color.blue(refc) * 11) / 100
                 val force = dist < 110
                 val fc = if (bl > 128) Color.parseColor("#22324A") else Color.WHITE
                 val glyph = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
@@ -2459,8 +2472,8 @@ class MainActivity : Activity() {
                 val oc = android.graphics.Canvas(out)
                 val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
                 pt.color = bgc
-                oc.drawRoundRect(android.graphics.RectF(0f, 0f, n.toFloat(), n.toFloat()), n * 0.24f, n * 0.24f, pt)
-                val m = n * 0.17f
+                if (!trans) oc.drawRoundRect(android.graphics.RectF(0f, 0f, n.toFloat(), n.toFloat()), n * 0.24f, n * 0.24f, pt)
+                val m = if (trans) n * 0.06f else n * 0.17f
                 oc.drawBitmap(glyph, null, android.graphics.RectF(m, m, n - m, n - m), pt)
                 android.graphics.drawable.BitmapDrawable(resources, out)
             } catch (e: Exception) { src }
@@ -2508,7 +2521,7 @@ class MainActivity : Activity() {
                 slot.background = null
                 val img = ImageView(this)
                 if ((prefs.getString("iconstyle", "Padronizado") ?: "Padronizado") == "Padronizado") {
-                    img.setImageDrawable(tintIcon(a.icon))
+                    img.setImageDrawable(tintIcon(if (a.pkg == packageName && a.cls.endsWith("DiagActivity")) diagGlyph else a.icon))
                     val sz = if (editNav) 40 else 46
                     slot.addView(img, FrameLayout.LayoutParams(d(sz), d(sz), Gravity.CENTER))
                 } else {

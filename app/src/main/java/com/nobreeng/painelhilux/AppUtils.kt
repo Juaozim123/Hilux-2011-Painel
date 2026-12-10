@@ -102,3 +102,13 @@ class RadioGlyph : Drawable() {
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
+
+
+/** Marcador do ícone do Diagnóstico (a barra desenha a lupa por conta própria). */
+class DiagGlyph : Drawable() {
+    override fun draw(c: Canvas) {}
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}

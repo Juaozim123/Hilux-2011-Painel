@@ -743,3 +743,12 @@ class NoteArt : android.graphics.drawable.Drawable() {
     override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
     @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity() = android.graphics.PixelFormat.OPAQUE
 }
+
+
+/** Lupa com batimento na grade 24x24 (ícone do Diagnóstico). */
+fun drawDiag(c: Canvas, p: Paint) {
+    c.drawCircle(10f, 10f, 6.4f, p)
+    c.drawLine(14.8f, 14.8f, 20.5f, 20.5f, p)
+    val q = Path(); q.moveTo(6.2f, 10.2f); q.lineTo(8.5f, 10.2f); q.lineTo(9.7f, 7.4f); q.lineTo(11.3f, 12.8f); q.lineTo(12.5f, 10.2f); q.lineTo(14f, 10.2f)
+    c.drawPath(q, p)
+}
