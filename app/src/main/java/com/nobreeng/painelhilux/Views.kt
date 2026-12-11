@@ -765,7 +765,16 @@ fun drawOtim(c: Canvas, p: Paint) {
 
 /** Medidor com ponteiro e chave na grade 24x24 (ícone das Ferramentas). */
 fun drawHub(c: Canvas, p: Paint) {
-    // chave inglesa: ferramentas
-    c.drawArc(RectF(10.6f, 3.4f, 20.6f, 13.4f), -13f, 296f, false, p)
-    c.drawLine(12.06f, 11.94f, 4.6f, 19.4f, p)
+    // chave de boca: cabeça com fenda + cabo grosso
+    val st = p.style; val sw = p.strokeWidth
+    val head = android.graphics.Path(); head.addCircle(16.2f, 7.8f, 5.6f, android.graphics.Path.Direction.CW)
+    val slot = android.graphics.Path(); slot.addRect(0f, -1.65f, 9f, 1.65f, android.graphics.Path.Direction.CW)
+    val m = android.graphics.Matrix(); m.postRotate(-45f); m.postTranslate(16.2f + 0.42f, 7.8f - 0.42f); slot.transform(m)
+    val dot = android.graphics.Path(); dot.addCircle(16.2f + 0.42f, 7.8f - 0.42f, 1.65f, android.graphics.Path.Direction.CW)
+    slot.op(dot, android.graphics.Path.Op.UNION)
+    head.op(slot, android.graphics.Path.Op.DIFFERENCE)
+    p.style = Paint.Style.FILL; c.drawPath(head, p)
+    p.style = Paint.Style.STROKE; p.strokeWidth = 3.5f; p.strokeCap = Paint.Cap.ROUND
+    c.drawLine(14.2f, 9.8f, 5f, 19f, p)
+    p.style = st; p.strokeWidth = sw
 }
