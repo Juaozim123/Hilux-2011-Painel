@@ -803,3 +803,29 @@ fun drawRadioFilled(c: Canvas, p: Paint) {
     c.drawLine(15.4f, 7.6f, 20.2f, 2.6f, p)
     p.shader = sh0; p.style = st
 }
+
+
+/** Z-Link para a barra de atalhos: carro preenchido com ondas de conexão no topo. */
+fun drawZlink(c: Canvas, p: Paint) {
+    val st = p.style; val sh0 = p.shader; val base = p.color; val sw = p.strokeWidth; val cap = p.strokeCap
+    p.style = Paint.Style.FILL
+    p.shader = LinearGradient(0f, 2f, 0f, 22f, Color.argb(255, Math.min(255, Color.red(base) + 60), Math.min(255, Color.green(base) + 60), Math.min(255, Color.blue(base) + 50)), base, Shader.TileMode.CLAMP)
+    val D = Path.Op.DIFFERENCE; val U = Path.Op.UNION
+    val body = Path(); body.addRoundRect(RectF(2f, 12.9f, 22f, 19f), 2.2f, 2.2f, Path.Direction.CW)
+    val cab = Path(); cab.moveTo(4.8f, 13.3f); cab.lineTo(7.2f, 9f); cab.lineTo(16.8f, 9f); cab.lineTo(19.4f, 13.3f); cab.close()
+    body.op(cab, U)
+    val w1 = Path(); w1.moveTo(7f, 12.7f); w1.lineTo(8.3f, 10.3f); w1.lineTo(11.3f, 10.3f); w1.lineTo(11.3f, 12.7f); w1.close()
+    val w2 = Path(); w2.moveTo(12.7f, 12.7f); w2.lineTo(12.7f, 10.3f); w2.lineTo(15.8f, 10.3f); w2.lineTo(17.2f, 12.7f); w2.close()
+    body.op(w1, D); body.op(w2, D)
+    for (x in floatArrayOf(6.9f, 17.1f)) { val h = Path(); h.addCircle(x, 19f, 3.5f, Path.Direction.CW); body.op(h, D) }
+    c.drawPath(body, p)
+    for (x in floatArrayOf(6.9f, 17.1f)) {
+        val wh = Path(); wh.fillType = Path.FillType.EVEN_ODD
+        wh.addCircle(x, 19f, 2.6f, Path.Direction.CW); wh.addCircle(x, 19f, 0.95f, Path.Direction.CW)
+        c.drawPath(wh, p)
+    }
+    p.style = Paint.Style.STROKE; p.strokeWidth = 1.6f; p.strokeCap = Paint.Cap.ROUND
+    c.drawArc(RectF(12f - 2.8f, 7.8f - 2.8f, 12f + 2.8f, 7.8f + 2.8f), -135f, 90f, false, p)
+    c.drawArc(RectF(12f - 5.4f, 7.8f - 5.4f, 12f + 5.4f, 7.8f + 5.4f), -135f, 90f, false, p)
+    p.shader = sh0; p.style = st; p.strokeWidth = sw; p.strokeCap = cap
+}

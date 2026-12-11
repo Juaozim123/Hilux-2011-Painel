@@ -2577,6 +2577,7 @@ class MainActivity : Activity() {
     private val diagGlyph = DiagGlyph()
     private val otimGlyph = OtimGlyph()
     private val hubGlyph = HubGlyph()
+    private val zlinkGlyph = ZlinkGlyph()
     private val iconBgNames = arrayOf("Azul", "Grafite", "Branco", "Verde", "Roxo", "Laranja", "Vermelho", "Sem fundo")
     private val iconBgColors = intArrayOf(0xFF2C4F86.toInt(), 0xFF2B3340.toInt(), 0xFFF1F4F9.toInt(), 0xFF1F7A5A.toInt(), 0xFF5B3FA0.toInt(), 0xFFC96A1A.toInt(), 0xFFB23A3A.toInt(), 0)
     private fun iconBg(): Int {
@@ -2600,7 +2601,7 @@ class MainActivity : Activity() {
                     gp0.style = android.graphics.Paint.Style.STROKE; gp0.strokeWidth = 2.3f
                     gp0.strokeCap = android.graphics.Paint.Cap.ROUND; gp0.strokeJoin = android.graphics.Paint.Join.ROUND
                     c.save(); c.scale(n / 24f, n / 24f)
-                    if (src is RadioGlyph) { gp0.color = 0xFFF28A1E.toInt(); drawRadioFilled(c, gp0) } else if (src is HubGlyph) { gp0.color = 0xFF2F6FC0.toInt(); drawHub(c, gp0) } else if (src is OtimGlyph) { gp0.color = 0xFF1FB57A.toInt(); drawOtim(c, gp0) } else { gp0.color = 0xFF1FB8D0.toInt(); drawDiag(c, gp0) }
+                    if (src is RadioGlyph) { gp0.color = 0xFFF28A1E.toInt(); drawRadioFilled(c, gp0) } else if (src is ZlinkGlyph) { gp0.color = 0xFF1B9AAA.toInt(); drawZlink(c, gp0) } else if (src is HubGlyph) { gp0.color = 0xFF2F6FC0.toInt(); drawHub(c, gp0) } else if (src is OtimGlyph) { gp0.color = 0xFF1FB57A.toInt(); drawOtim(c, gp0) } else { gp0.color = 0xFF1FB8D0.toInt(); drawDiag(c, gp0) }
                     c.restore()
                 } else {
                     val ob = src.copyBounds()
@@ -2664,7 +2665,7 @@ class MainActivity : Activity() {
                 if (!trans) oc.drawRoundRect(android.graphics.RectF(0f, 0f, n.toFloat(), n.toFloat()), n * 0.24f, n * 0.24f, pt)
                 val m = if (trans) n * 0.06f else n * 0.17f
                 val pb = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
-                if (src is RadioGlyph || src is HubGlyph) {
+                if (src is RadioGlyph || src is HubGlyph || src is ZlinkGlyph) {
                     // sombra leve embaixo do desenho, como nos ícones ao lado
                     val sm = Bitmap.createScaledBitmap(glyph, n / 6, n / 6, true)
                     val sp = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
@@ -2718,7 +2719,7 @@ class MainActivity : Activity() {
                 slot.background = null
                 val img = ImageView(this)
                 if ((prefs.getString("iconstyle", "Padronizado") ?: "Padronizado") == "Padronizado") {
-                    img.setImageDrawable(tintIcon(if (a.cls.endsWith("ToolsActivity") || a.cls.endsWith("OtimizarActivity") || a.cls.endsWith("DiagActivity")) hubGlyph else a.icon))
+                    img.setImageDrawable(tintIcon(if (a.cls.endsWith("ToolsActivity") || a.cls.endsWith("OtimizarActivity") || a.cls.endsWith("DiagActivity")) hubGlyph else if (AppUtils.find(apps, "ZLINK")?.pkg == a.pkg) zlinkGlyph else a.icon))
                     val sz = if (editNav) 40 else 46
                     slot.addView(img, FrameLayout.LayoutParams(d(sz), d(sz), Gravity.CENTER))
                 } else {

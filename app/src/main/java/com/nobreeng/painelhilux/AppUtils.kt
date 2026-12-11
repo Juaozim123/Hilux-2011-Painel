@@ -118,3 +118,6 @@ class OtimGlyph : DiagGlyph()
 
 /** Marcador do ícone das Ferramentas (a barra desenha o símbolo por conta própria). */
 class HubGlyph : DiagGlyph()
+
+/** Marcador do ícone do Z-Link (a barra desenha o carro por conta própria). */
+class ZlinkGlyph : DiagGlyph()
