@@ -1958,17 +1958,51 @@ class MainActivity : Activity() {
         } catch (e: Exception) { toast("Google Maps não encontrado") }
     }
 
-    private fun askDestination(title: String, current: String, done: (String) -> Unit) {
+    private var voiceCb: ((String) -> Unit)? = null
+
+    /** Reconhecimento de voz em português do Brasil (usa o serviço de voz do aparelho). */
+    private fun speak(prompt: String, cb: (String) -> Unit) {
+        voiceCb = cb
+        try {
+            val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR")
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, prompt)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            startActivityForResult(i, 91)
+        } catch (e: Exception) { voiceCb = null; toast("Reconhecimento de voz não encontrado neste aparelho") }
+    }
+
+    private fun askDestination(title: String, current: String, voice: Boolean = true, done: (String) -> Unit) {
+        val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL; box.gravity = Gravity.CENTER_HORIZONTAL
+        box.setPadding(d(24), d(12), d(24), d(4))
         val et = EditText(this)
         et.setText(current)
-        et.hint = "Endereço ou nome do lugar"
+        et.hint = if (voice) "ou digite o endereço" else "Cole aqui"
         et.setSingleLine(true)
-        val b = AlertDialog.Builder(this).setTitle(title).setView(et)
+        lateinit var dlg: AlertDialog
+        if (voice) {
+            val mic = text("🎤", 44, Color.WHITE); mic.gravity = Gravity.CENTER
+            mic.background = oval(Color.parseColor("#2F6FC0"))
+            val lbl = text("Toque e fale o destino", 18, SUB); lbl.gravity = Gravity.CENTER
+            mic.setOnClickListener {
+                speak("Para onde vamos?") { r -> et.setText(r); dlg.dismiss(); done(r) }
+            }
+            box.addView(mic, LinearLayout.LayoutParams(d(110), d(110)))
+            box.addView(lbl, LinearLayout.LayoutParams(WRAP, WRAP).also { it.topMargin = d(8); it.bottomMargin = d(10) })
+        }
+        box.addView(et, LinearLayout.LayoutParams(MATCH, WRAP))
+        val b = AlertDialog.Builder(this).setTitle(title).setView(box)
             .setPositiveButton("Ir") { _, _ -> val t = et.text.toString().trim(); if (t.isNotEmpty()) done(t) }
             .setNegativeButton("Cancelar", null)
         val l = lastLoc
-        if (l != null) b.setNeutralButton("Aqui") { _, _ -> done(l.latitude.toString() + "," + l.longitude.toString()) }
-        b.show()
+        if (l != null && voice) b.setNeutralButton("Aqui") { _, _ -> done(l.latitude.toString() + "," + l.longitude.toString()) }
+        dlg = b.create()
+        dlg.show()
+        // dirigindo: já abre ouvindo
+        if (voice && current.isEmpty()) ui.postDelayed({ if (dlg.isShowing) speak("Para onde vamos?") { r -> et.setText(r); dlg.dismiss(); done(r) } }, 350)
     }
 
     private fun roundBtn(label: String, size: Int, primary: Boolean, action: () -> Unit): TextView {
@@ -2881,6 +2915,12 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 91) {
+            val cb = voiceCb; voiceCb = null
+            val r = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (resultCode == RESULT_OK && cb != null && !r.isNullOrBlank()) cb(r.trim())
+            return
+        }
         if (requestCode != 77 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try {
@@ -3026,7 +3066,7 @@ class MainActivity : Activity() {
                     tog("Google Maps no lugar do mapa prévia", "mapgoogle", false),
                     nav("Ativar janelas livres (ajuda)", if (freeformOn()) "Ligadas" else "Desligadas") { freeformHelp() },
                     nav("Chave TomTom (trânsito ao vivo)", if ((prefs.getString("tomtom_key", "") ?: "").isNotEmpty()) "Configurada" else "Não configurada") {
-                        askDestination("Cole a chave TomTom", prefs.getString("tomtom_key", "") ?: "") { k -> prefs.edit().putString("tomtom_key", k.trim()).apply(); renderSettings() }
+                        askDestination("Cole a chave TomTom", prefs.getString("tomtom_key", "") ?: "", false) { k -> prefs.edit().putString("tomtom_key", k.trim()).apply(); renderSettings() }
                     },
                     nav("Como conseguir a chave (grátis)", "developer.tomtom.com") {
                         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://developer.tomtom.com/user/register")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Abra developer.tomtom.com") }
