@@ -2471,11 +2471,11 @@ class MainActivity : Activity() {
                 val gp = IntArray(n * n) { k ->
                     val v = px[k]
                     val rgb = if (force) fc else if (boost) {
-                        var r0 = Color.red(v); var g0 = Color.green(v); var b0 = Color.blue(v)
-                        val m0 = (r0 + g0 + b0) / 3
-                        r0 = (m0 + (r0 - m0) * 15 / 10).coerceIn(0, 255); g0 = (m0 + (g0 - m0) * 15 / 10).coerceIn(0, 255); b0 = (m0 + (b0 - m0) * 15 / 10).coerceIn(0, 255)
-                        if (bl > 128) Color.rgb(r0 * 82 / 100, g0 * 82 / 100, b0 * 82 / 100)
-                        else Color.rgb((r0 * 14 / 10 + 50).coerceAtMost(255), (g0 * 14 / 10 + 50).coerceAtMost(255), (b0 * 14 / 10 + 50).coerceAtMost(255))
+                        // mantém a cor original: só aumenta a saturação e escurece/clareia o tom
+                        val hsv = FloatArray(3); Color.colorToHSV(v or (0xFF shl 24), hsv)
+                        if (bl > 128) { hsv[1] = (hsv[1] * 1.6f + 0.18f).coerceAtMost(1f); hsv[2] = hsv[2].coerceIn(0.35f, 0.82f) }
+                        else { hsv[1] = (hsv[1] * 1.3f).coerceAtMost(1f); hsv[2] = (hsv[2] * 1.2f + 0.2f).coerceAtMost(1f) }
+                        Color.HSVToColor(hsv)
                     } else v
                     (mask[k] shl 24) or (rgb and 0x00FFFFFF)
                 }
