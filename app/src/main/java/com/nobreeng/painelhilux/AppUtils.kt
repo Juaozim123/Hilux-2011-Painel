@@ -41,7 +41,7 @@ object AppUtils {
         }
         fun rank(a: AppEntry) = when {
             a.pkg == ctx.packageName && a.cls.endsWith("MainActivity") -> 0
-            a.pkg == ctx.packageName && a.cls.endsWith("DiagActivity") -> 1
+            a.pkg == ctx.packageName && a.cls.endsWith("ToolsActivity") -> 1
             else -> 2
         }
         result.sortWith(compareBy({ rank(it) }, { it.label.lowercase() }))
@@ -115,3 +115,6 @@ open class DiagGlyph : Drawable() {
 
 /** Marcador do ícone do Otimizar (três controles deslizantes, desenhados pela barra). */
 class OtimGlyph : DiagGlyph()
+
+/** Marcador do ícone das Ferramentas (a barra desenha o símbolo por conta própria). */
+class HubGlyph : DiagGlyph()

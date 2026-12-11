@@ -1,0 +1,115 @@
+package com.nobreeng.painelhilux
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** Ferramentas do Painel: uma tela só com os dois utilitários (Diagnóstico e Otimizar). */
+class ToolsActivity : Activity() {
+    private val TEXT = Color.parseColor("#1D2733")
+    private val SUB = Color.parseColor("#5C6B80")
+    private val ACCENT = Color.parseColor("#2F6FC0")
+
+    private fun d(v: Int) = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun hideBars() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULL_SCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    }
+
+    /** Ícone em linhas dentro de um quadrado com degradê. */
+    private class GlyphTile(ctx: Context, private val kind: Int, private val c1: Int, private val c2: Int) : View(ctx) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c: Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            p.style = Paint.Style.FILL
+            p.shader = LinearGradient(0f, 0f, w, h, c1, c2, Shader.TileMode.CLAMP)
+            c.drawRoundRect(RectF(0f, 0f, w, h), w * 0.28f, w * 0.28f, p)
+            p.shader = null
+            p.style = Paint.Style.STROKE; p.color = Color.WHITE; p.strokeWidth = 1.9f
+            p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+            val g = w * 0.56f
+            c.save(); c.translate((w - g) / 2f, (h - g) / 2f); c.scale(g / 24f, g / 24f)
+            if (kind == 0) drawDiag(c, p) else drawOtim(c, p)
+            c.restore()
+        }
+    }
+
+    private fun card(kind: Int, title: String, desc: String, c1: Int, c2: Int, go: Class<*>): View {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.setPadding(d(34), d(34), d(34), d(30))
+        val bg = GradientDrawable(); bg.setColor(Color.WHITE); bg.cornerRadius = d(36).toFloat()
+        card.background = bg
+        card.elevation = d(10).toFloat()
+        val tile = GlyphTile(this, kind, c1, c2)
+        card.addView(tile, LinearLayout.LayoutParams(d(104), d(104)))
+        val t = TextView(this); t.text = title; t.setTextColor(TEXT); t.textSize = 34f; t.typeface = Typeface.DEFAULT_BOLD
+        card.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = d(26) })
+        val s = TextView(this); s.text = desc; s.setTextColor(SUB); s.textSize = 19f; s.setLineSpacing(0f, 1.15f)
+        card.addView(s, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.topMargin = d(10) })
+        val pill = TextView(this); pill.text = "Abrir  →"; pill.setTextColor(Color.WHITE); pill.textSize = 20f; pill.typeface = Typeface.DEFAULT_BOLD
+        pill.gravity = Gravity.CENTER
+        val pb = GradientDrawable(); pb.setColor(ACCENT); pb.cornerRadius = d(26).toFloat(); pill.background = pb
+        pill.setPadding(d(30), d(14), d(30), d(14))
+        card.addView(pill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        card.setOnTouchListener { v, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+            }
+            false
+        }
+        card.setOnClickListener { startActivity(Intent(this, go)) }
+        return card
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        hideBars()
+        val root = FrameLayout(this)
+        val grad = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#E6EEFA"), Color.parseColor("#F7FAFE")))
+        root.background = grad
+        val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
+        col.setPadding(d(54), d(34), d(54), d(40))
+        val head = LinearLayout(this); head.gravity = Gravity.CENTER_VERTICAL
+        val back = TextView(this); back.text = "‹"; back.textSize = 40f; back.setTextColor(ACCENT); back.gravity = Gravity.CENTER
+        back.setOnClickListener { finish() }
+        head.addView(back, LinearLayout.LayoutParams(d(54), d(54)))
+        val hv = LinearLayout(this); hv.orientation = LinearLayout.VERTICAL
+        val h1 = TextView(this); h1.text = "Ferramentas do Painel"; h1.textSize = 32f; h1.setTextColor(TEXT); h1.typeface = Typeface.DEFAULT_BOLD
+        val h2 = TextView(this); h2.text = "Escolha o que você quer fazer"; h2.textSize = 18f; h2.setTextColor(SUB)
+        hv.addView(h1); hv.addView(h2)
+        head.addView(hv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = d(10) })
+        col.addView(head)
+        val row = LinearLayout(this); row.orientation = LinearLayout.HORIZONTAL
+        val lp = { l: Int, r: Int -> LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).also { it.leftMargin = d(l); it.rightMargin = d(r) } }
+        row.addView(card(0, "Diagnóstico", "Lê em tempo real os sinais da multimídia e do carro: farol, ré, freio, volante, Bluetooth e sensores. Serve para ajustar o Painel ao seu carro.", Color.parseColor("#1FA3C4"), Color.parseColor("#2F6FC0"), DiagActivity::class.java), lp(0, 14))
+        row.addView(card(1, "Otimizar", "Libera memória e fecha o que pesa em segundo plano, para a multimídia ficar mais fluida. Mostra o que foi ajustado.", Color.parseColor("#2BAF7B"), Color.parseColor("#1D8E8C"), OtimizarActivity::class.java), lp(14, 0))
+        col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.topMargin = d(26) })
+        root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideBars()
+    }
+}

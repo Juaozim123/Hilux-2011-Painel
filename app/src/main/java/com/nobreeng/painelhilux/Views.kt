@@ -761,3 +761,10 @@ fun drawOtim(c: Canvas, p: Paint) {
     c.drawCircle(9f, 7f, 2.2f, p); c.drawCircle(15f, 12f, 2.2f, p); c.drawCircle(8f, 17f, 2.2f, p)
     p.style = f
 }
+
+
+/** Quatro blocos na grade 24x24 (ícone das Ferramentas). */
+fun drawHub(c: Canvas, p: Paint) {
+    c.drawRoundRect(RectF(4f, 4f, 10.5f, 10.5f), 1.8f, 1.8f, p); c.drawRoundRect(RectF(13.5f, 4f, 20f, 10.5f), 1.8f, 1.8f, p)
+    c.drawRoundRect(RectF(4f, 13.5f, 10.5f, 20f), 1.8f, 1.8f, p); c.drawRoundRect(RectF(13.5f, 13.5f, 20f, 20f), 1.8f, 1.8f, p)
+}

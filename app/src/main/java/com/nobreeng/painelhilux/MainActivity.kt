@@ -498,7 +498,7 @@ class MainActivity : Activity() {
         pill("Hotspot") { closeQs(); openTether() }
         pill("Equalizador") { closeQs(); AppUtils.launch(this, AppUtils.find(apps, "Dsp")) }
         pill("Carro") { closeQs(); AppUtils.launch(this, AppUtils.find(apps, "Car Settings")) }
-        pill("Diagnóstico") { closeQs(); startActivity(Intent(this, DiagActivity::class.java)) }
+        pill("Ferramentas") { closeQs(); startActivity(Intent(this, ToolsActivity::class.java)) }
         panel.addView(row2, LinearLayout.LayoutParams(MATCH, WRAP).also { it.topMargin = d(14) })
 
         // arrastar para cima fecha
@@ -2436,7 +2436,7 @@ class MainActivity : Activity() {
 
     /** Painel Hilux e Diagnóstico são fixos: nunca podem ser ocultados. */
     private fun isPinned(a: AppEntry) =
-        a.pkg == packageName && (a.cls.endsWith("MainActivity") || a.cls.endsWith("DiagActivity"))
+        a.pkg == packageName && (a.cls.endsWith("MainActivity") || a.cls.endsWith("ToolsActivity"))
 
     private fun isHid(a: AppEntry, hid: Set<String>) = hid.contains(appKey(a)) && !isPinned(a)
 
@@ -2523,7 +2523,13 @@ class MainActivity : Activity() {
 
     private fun navApp(i: Int): AppEntry? {
         val k = prefs.getString("nav$i", null)
-        if (k != null) return (listOf(radioEntry()) + apps).firstOrNull { appKey(it) == k }
+        if (k != null) {
+            val all = listOf(radioEntry()) + apps
+            all.firstOrNull { appKey(it) == k }?.let { return it }
+            // atalhos antigos do Diagnóstico/Otimizar agora abrem as Ferramentas
+            if (k.endsWith("DiagActivity") || k.endsWith("OtimizarActivity")) return all.firstOrNull { it.cls.endsWith("ToolsActivity") }
+            return null
+        }
         return when (i) {
             0 -> AppUtils.find(apps, "Maps", "Mapas")
             1 -> AppUtils.find(apps, "Deezer")
@@ -2570,6 +2576,7 @@ class MainActivity : Activity() {
     private val tintCache = HashMap<Long, Drawable>()
     private val diagGlyph = DiagGlyph()
     private val otimGlyph = OtimGlyph()
+    private val hubGlyph = HubGlyph()
     private val iconBgNames = arrayOf("Azul", "Grafite", "Branco", "Verde", "Roxo", "Laranja", "Vermelho", "Sem fundo")
     private val iconBgColors = intArrayOf(0xFF2C4F86.toInt(), 0xFF2B3340.toInt(), 0xFFF1F4F9.toInt(), 0xFF1F7A5A.toInt(), 0xFF5B3FA0.toInt(), 0xFFC96A1A.toInt(), 0xFFB23A3A.toInt(), 0)
     private fun iconBg(): Int {
@@ -2593,7 +2600,7 @@ class MainActivity : Activity() {
                     gp0.style = android.graphics.Paint.Style.STROKE; gp0.strokeWidth = 2.3f
                     gp0.strokeCap = android.graphics.Paint.Cap.ROUND; gp0.strokeJoin = android.graphics.Paint.Join.ROUND
                     c.save(); c.scale(n / 24f, n / 24f)
-                    if (src is RadioGlyph) { gp0.color = 0xFFF28A1E.toInt(); drawRadio(c, gp0) } else if (src is OtimGlyph) { gp0.color = 0xFF1FB57A.toInt(); drawOtim(c, gp0) } else { gp0.color = 0xFF1FB8D0.toInt(); drawDiag(c, gp0) }
+                    if (src is RadioGlyph) { gp0.color = 0xFFF28A1E.toInt(); drawRadio(c, gp0) } else if (src is HubGlyph) { gp0.color = 0xFF2F6FC0.toInt(); drawHub(c, gp0) } else if (src is OtimGlyph) { gp0.color = 0xFF1FB57A.toInt(); drawOtim(c, gp0) } else { gp0.color = 0xFF1FB8D0.toInt(); drawDiag(c, gp0) }
                     c.restore()
                 } else {
                     val ob = src.copyBounds()
@@ -2704,7 +2711,7 @@ class MainActivity : Activity() {
                 slot.background = null
                 val img = ImageView(this)
                 if ((prefs.getString("iconstyle", "Padronizado") ?: "Padronizado") == "Padronizado") {
-                    img.setImageDrawable(tintIcon(if (a.cls.endsWith("OtimizarActivity")) otimGlyph else if (a.cls.endsWith("DiagActivity") || a.label.contains("Diagn", true)) diagGlyph else a.icon))
+                    img.setImageDrawable(tintIcon(if (a.cls.endsWith("ToolsActivity") || a.cls.endsWith("OtimizarActivity") || a.cls.endsWith("DiagActivity")) hubGlyph else a.icon))
                     val sz = if (editNav) 40 else 46
                     slot.addView(img, FrameLayout.LayoutParams(d(sz), d(sz), Gravity.CENTER))
                 } else {
@@ -3218,7 +3225,7 @@ class MainActivity : Activity() {
                     nav("Ajustes do carro", "Car Settings", open("Car Settings")),
                     nav("Carro original", "", open("Original Car")),
                     nav("Câmera 360°", "", open("360")),
-                    nav("Diagnóstico Painel", "", open("Diagn"))) },
+                    nav("Ferramentas Painel", "", open("Ferramentas"))) },
                 SPage("CANBUS") { listOf(
                     sec("CANBUS"),
                     nav("Caixa CAN", "Sem CANBUS"),
@@ -3440,7 +3447,7 @@ class MainActivity : Activity() {
             "Ajustes do carro" to "Abre os ajustes originais do carro da multimídia.",
             "Carro original" to "Abre o aplicativo original do carro, com as informações de fábrica.",
             "Câmera 360°" to "Abre o aplicativo da câmera 360° da multimídia.",
-            "Diagnóstico Painel" to "Abre a tela técnica que lê os sinais da multimídia (farol, ré, volante). Serve para eu ajustar o Painel ao seu carro.",
+            "Ferramentas Painel" to "Abre as ferramentas do Painel: Diagnóstico (lê os sinais do carro) e Otimizar (libera memória).",
             "Caixa CAN" to "Mostra se há uma caixa CANBUS ligada ao carro. Sem ela não há leitura de portas, combustível etc.",
             "Configurações do CANBUS" to "Em breve: ajustes da caixa CANBUS. Ainda não disponível.",
             "Entrada de vídeo (Avin)" to "Abre os ajustes da entrada de vídeo usada pela câmera de ré.",
