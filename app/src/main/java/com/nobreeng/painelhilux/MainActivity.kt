@@ -2006,14 +2006,15 @@ class MainActivity : Activity() {
             flowOv = null
             if (key.isEmpty()) { mv.invalidate(); return }
             val bucket = System.currentTimeMillis() / 180000L
-            val src = object : org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase("TTflow" + bucket, 6, 18, 256, ".png", arrayOf("https://api.tomtom.com/traffic/map/4/tile/flow/relative/")) {
+            val src = object : org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase("TTflowd" + bucket, 6, 18, 256, ".png", arrayOf("https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/")) {
                 override fun getTileURLString(t: Long): String =
-                    baseUrl + org.osmdroid.util.MapTileIndex.getZoom(t) + "/" + org.osmdroid.util.MapTileIndex.getX(t) + "/" + org.osmdroid.util.MapTileIndex.getY(t) + ".png?key=" + key + "&thickness=8"
+                    baseUrl + org.osmdroid.util.MapTileIndex.getZoom(t) + "/" + org.osmdroid.util.MapTileIndex.getX(t) + "/" + org.osmdroid.util.MapTileIndex.getY(t) + ".png?key=" + key + "&thickness=4"
             }
             val prov = org.osmdroid.tileprovider.MapTileProviderBasic(applicationContext, src)
             val ov = org.osmdroid.views.overlay.TilesOverlay(prov, applicationContext)
             ov.loadingBackgroundColor = Color.TRANSPARENT
             ov.loadingLineColor = Color.TRANSPARENT
+            ov.setColorFilter(android.graphics.ColorMatrixColorFilter(floatArrayOf(1f,0f,0f,0f,0f, 0f,1f,0f,0f,0f, 0f,0f,1f,0f,0f, 0f,0f,0f,0.62f,0f)))
             mv.overlays.add(0, ov)
             flowOv = ov
             mv.invalidate()
