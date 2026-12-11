@@ -141,3 +141,40 @@ class ToolsActivity : Activity() {
         if (hasFocus) hideBars()
     }
 }
+
+
+/** Barra de abas das Ferramentas: voltar às Ferramentas e alternar entre Diagnóstico e Otimizar. */
+object ToolsBar {
+    fun make(a: Activity, current: Int): View {
+        val dn = a.resources.displayMetrics.density
+        fun d(v: Int) = (v * dn + 0.5f).toInt()
+        val bar = LinearLayout(a); bar.gravity = Gravity.CENTER_VERTICAL
+        val back = TextView(a); back.text = "‹"; back.textSize = 26f; back.gravity = Gravity.CENTER
+        back.setTextColor(Color.parseColor("#2F6FC0"))
+        val bb = GradientDrawable(); bb.shape = GradientDrawable.OVAL; bb.setColor(Color.WHITE); bb.setStroke(d(1), Color.parseColor("#D3DEEE")); back.background = bb
+        back.setOnClickListener { a.finish() }
+        bar.addView(back, LinearLayout.LayoutParams(d(40), d(40)))
+        val seg = LinearLayout(a)
+        val sb = GradientDrawable(); sb.setColor(Color.WHITE); sb.cornerRadius = d(22).toFloat(); sb.setStroke(d(1), Color.parseColor("#D3DEEE")); seg.background = sb
+        seg.setPadding(d(4), d(4), d(4), d(4))
+        fun tab(label: String, idx: Int, go: Class<*>) {
+            val t = TextView(a); t.text = label; t.textSize = 16f; t.gravity = Gravity.CENTER; t.typeface = Typeface.DEFAULT_BOLD
+            val on = idx == current
+            t.setTextColor(if (on) Color.WHITE else Color.parseColor("#4A5A70"))
+            val g = GradientDrawable(); g.setColor(if (on) Color.parseColor("#2F6FC0") else Color.TRANSPARENT); g.cornerRadius = d(18).toFloat(); t.background = g
+            t.setPadding(d(22), d(8), d(22), d(8))
+            if (!on) t.setOnClickListener {
+                val i = Intent(a, go); i.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                a.startActivity(i); a.overridePendingTransition(0, 0); a.finish(); a.overridePendingTransition(0, 0)
+            }
+            seg.addView(t)
+        }
+        tab("Diagnóstico", 0, DiagActivity::class.java)
+        tab("Otimizar", 1, OtimizarActivity::class.java)
+        bar.addView(seg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = d(12) })
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.bottomMargin = d(8)
+        bar.layoutParams = lp
+        return bar
+    }
+}

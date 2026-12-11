@@ -1253,6 +1253,7 @@ class DiagActivity : Activity() {
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.parseColor("#F4F7FC"))
         root.setPadding(dp(16), dp(10), dp(16), dp(8))
+        root.addView(ToolsBar.make(this, 0))
 
         val title = TextView(this)
         title.text = "Diagnóstico do carro"
@@ -1438,15 +1439,15 @@ class DiagActivity : Activity() {
         fun themeDark(): Boolean {
             val th = dprefs.getString("theme", "auto") ?: "auto"
             val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-            return th == "escuro" || (th == "auto" && (h >= 18 || h < 5))
+            return th == "escuro"
         }
         bDark.setOnClickListener {
-            val nx = when (dprefs.getString("theme", "auto")) { "auto" -> "claro"; "claro" -> "escuro"; else -> "auto" }
+            val nx = if (dprefs.getString("theme", "claro") == "escuro") "claro" else "escuro"
             dprefs.edit().putString("theme", nx).apply()
             bDark.text = "Tema: " + nx
             applyDark(frame, themeDark())
         }
-        bDark.text = "Tema: " + (dprefs.getString("theme", "auto") ?: "auto")
+        bDark.text = "Tema: " + (if (dprefs.getString("theme", "claro") == "escuro") "escuro" else "claro")
         if (themeDark()) applyDark(frame, true)
         val lt = TextView(this)
         lt.textSize = 28f; lt.setTextColor(Color.WHITE); lt.setTypeface(null, Typeface.BOLD)

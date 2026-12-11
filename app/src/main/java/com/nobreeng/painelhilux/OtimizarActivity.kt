@@ -65,6 +65,7 @@ class OtimizarActivity : Activity() {
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.parseColor("#F4F7FC"))
         root.setPadding(dp(16), dp(10), dp(16), dp(8))
+        root.addView(ToolsBar.make(this, 1))
         val t = TextView(this); t.text = "Otimizar a multimídia"; t.textSize = 24f; t.setTypeface(null, Typeface.BOLD); t.setTextColor(Color.parseColor("#1D2733"))
         root.addView(t)
         info = TextView(this); info.textSize = 14f; info.setTextColor(Color.parseColor("#5C6B80")); info.setPadding(0, dp(2), 0, dp(6))

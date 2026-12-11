@@ -41,6 +41,8 @@
             android:icon="@drawable/ic_diag"
             android:label="Ferramentas Painel"
             android:taskAffinity="com.nobreeng.painelhilux.tools"
+            android:launchMode="singleTask"
+            android:clearTaskOnLaunch="true"
             android:screenOrientation="landscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -53,8 +55,7 @@
             android:exported="true"
             android:icon="@drawable/ic_diag"
             android:label="Diagnóstico Painel"
-            android:taskAffinity="com.nobreeng.painelhilux.diag"
-            android:launchMode="singleTask"
+            android:taskAffinity="com.nobreeng.painelhilux.tools"
             android:screenOrientation="landscape">
         </activity>
 
@@ -63,7 +64,7 @@
             android:exported="true"
             android:icon="@drawable/ic_diag"
             android:label="Otimizar Painel"
-            android:taskAffinity="com.nobreeng.painelhilux.otimizar"
+            android:taskAffinity="com.nobreeng.painelhilux.tools"
             android:screenOrientation="landscape">
         </activity>
 
