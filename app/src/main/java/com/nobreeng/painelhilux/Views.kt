@@ -763,8 +763,14 @@ fun drawOtim(c: Canvas, p: Paint) {
 }
 
 
-/** Quatro blocos na grade 24x24 (ícone das Ferramentas). */
+/** Medidor com ponteiro e chave na grade 24x24 (ícone das Ferramentas). */
 fun drawHub(c: Canvas, p: Paint) {
-    c.drawRoundRect(RectF(4f, 4f, 10.5f, 10.5f), 1.8f, 1.8f, p); c.drawRoundRect(RectF(13.5f, 4f, 20f, 10.5f), 1.8f, 1.8f, p)
-    c.drawRoundRect(RectF(4f, 13.5f, 10.5f, 20f), 1.8f, 1.8f, p); c.drawRoundRect(RectF(13.5f, 13.5f, 20f, 20f), 1.8f, 1.8f, p)
+    val arc = RectF(3f, 4f, 21f, 22f)
+    c.drawArc(arc, 150f, 240f, false, p)
+    c.drawLine(12f, 13f, 16.4f, 8.4f, p)
+    val f = p.style; p.style = Paint.Style.FILL
+    c.drawCircle(12f, 13f, 1.5f, p)
+    p.style = f
+    c.drawLine(5.2f, 17.2f, 6.4f, 16.4f, p); c.drawLine(18.8f, 17.2f, 17.6f, 16.4f, p)
+    c.drawLine(12f, 5.8f, 12f, 7.2f, p)
 }

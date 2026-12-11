@@ -52,6 +52,14 @@ class ToolsActivity : Activity() {
         }
     }
 
+    private var ramChip: TextView? = null
+
+    private fun chip(txt: String, col: Int): TextView {
+        val c = TextView(this); c.text = txt; c.textSize = 14f; c.setTextColor(col); c.typeface = Typeface.DEFAULT_BOLD
+        val b = GradientDrawable(); b.setColor(Color.argb(28, Color.red(col), Color.green(col), Color.blue(col))); b.cornerRadius = d(14).toFloat(); c.background = b
+        c.setPadding(d(12), d(5), d(12), d(5)); return c
+    }
+
     private fun card(kind: Int, title: String, desc: String, c1: Int, c2: Int, go: Class<*>): View {
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
@@ -64,6 +72,8 @@ class ToolsActivity : Activity() {
         card.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = d(18) })
         val s = TextView(this); s.text = desc; s.setTextColor(SUB); s.textSize = 16f; s.setLineSpacing(0f, 1.15f)
         card.addView(s, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.topMargin = d(10) })
+        val ch = if (kind == 0) chip("Somente leitura", Color.parseColor("#1F8FB0")) else chip("Memória livre …", Color.parseColor("#1F9D6A")).also { ramChip = it }
+        card.addView(ch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = d(12) })
         val pill = TextView(this); pill.text = "Abrir  →"; pill.setTextColor(Color.WHITE); pill.textSize = 18f; pill.typeface = Typeface.DEFAULT_BOLD
         pill.gravity = Gravity.CENTER
         val pb = GradientDrawable(); pb.setColor(ACCENT); pb.cornerRadius = d(22).toFloat(); pill.background = pb
@@ -89,9 +99,10 @@ class ToolsActivity : Activity() {
         val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
         col.setPadding(d(54), d(34), d(54), d(40))
         val head = LinearLayout(this); head.gravity = Gravity.CENTER_VERTICAL
-        val back = TextView(this); back.text = "‹"; back.textSize = 40f; back.setTextColor(ACCENT); back.gravity = Gravity.CENTER
+        val back = TextView(this); back.text = "‹"; back.textSize = 30f; back.setTextColor(ACCENT); back.gravity = Gravity.CENTER
+        val bb = GradientDrawable(); bb.shape = GradientDrawable.OVAL; bb.setColor(Color.WHITE); bb.setStroke(d(1), Color.parseColor("#D3DEEE")); back.background = bb
         back.setOnClickListener { finish() }
-        head.addView(back, LinearLayout.LayoutParams(d(54), d(54)))
+        head.addView(back, LinearLayout.LayoutParams(d(48), d(48)))
         val hv = LinearLayout(this); hv.orientation = LinearLayout.VERTICAL
         val h1 = TextView(this); h1.text = "Ferramentas do Painel"; h1.textSize = 28f; h1.setTextColor(TEXT); h1.typeface = Typeface.DEFAULT_BOLD
         val h2 = TextView(this); h2.text = "Escolha o que você quer fazer"; h2.textSize = 16f; h2.setTextColor(SUB)
@@ -105,6 +116,24 @@ class ToolsActivity : Activity() {
         col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.topMargin = d(10) })
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        // entrada suave: cabeçalho e cards aparecem em sequência
+        head.alpha = 0f; head.translationY = -d(10).toFloat()
+        head.animate().alpha(1f).translationY(0f).setDuration(380).start()
+        for (i in 0 until row.childCount) {
+            val v = row.getChildAt(i)
+            v.alpha = 0f; v.translationY = d(26).toFloat()
+            v.animate().alpha(1f).translationY(0f).setStartDelay(120L + i * 110L).setDuration(460)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
+            ramChip?.text = "Memória livre " + (mi.availMem * 100 / mi.totalMem) + "%"
+        } catch (e: Exception) { }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
