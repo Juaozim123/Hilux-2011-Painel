@@ -764,17 +764,28 @@ fun drawOtim(c: Canvas, p: Paint) {
 
 
 /** Medidor com ponteiro e chave na grade 24x24 (ícone das Ferramentas). */
+private fun hubSeg(x1: Float, y1: Float, x2: Float, y2: Float, w: Float): android.graphics.Path {
+    val dx = x2 - x1; val dy = y2 - y1
+    val len = Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat()
+    val pa = android.graphics.Path(); pa.addRect(0f, -w / 2, len, w / 2, android.graphics.Path.Direction.CW)
+    val m = android.graphics.Matrix(); m.postRotate(Math.toDegrees(Math.atan2(dy.toDouble(), dx.toDouble())).toFloat()); m.postTranslate(x1, y1); pa.transform(m)
+    pa.addCircle(x1, y1, w / 2, android.graphics.Path.Direction.CW); pa.addCircle(x2, y2, w / 2, android.graphics.Path.Direction.CW)
+    return pa
+}
+
 fun drawHub(c: Canvas, p: Paint) {
-    // chave de boca: cabeça com fenda + cabo grosso
+    // chave de boca + chave de fenda cruzadas: ferramentas
     val st = p.style; val sw = p.strokeWidth
-    val head = android.graphics.Path(); head.addCircle(16.2f, 7.8f, 5.6f, android.graphics.Path.Direction.CW)
+    val U = android.graphics.Path.Op.UNION
+    val wr = android.graphics.Path(); wr.addCircle(16.2f, 7.8f, 5.6f, android.graphics.Path.Direction.CW)
+    wr.op(hubSeg(14.2f, 9.8f, 5f, 19f, 3.5f), U)
     val slot = android.graphics.Path(); slot.addRect(0f, -1.65f, 9f, 1.65f, android.graphics.Path.Direction.CW)
-    val m = android.graphics.Matrix(); m.postRotate(-45f); m.postTranslate(16.2f + 0.42f, 7.8f - 0.42f); slot.transform(m)
-    val dot = android.graphics.Path(); dot.addCircle(16.2f + 0.42f, 7.8f - 0.42f, 1.65f, android.graphics.Path.Direction.CW)
-    slot.op(dot, android.graphics.Path.Op.UNION)
-    head.op(slot, android.graphics.Path.Op.DIFFERENCE)
-    p.style = Paint.Style.FILL; c.drawPath(head, p)
-    p.style = Paint.Style.STROKE; p.strokeWidth = 3.5f; p.strokeCap = Paint.Cap.ROUND
-    c.drawLine(14.2f, 9.8f, 5f, 19f, p)
+    val m = android.graphics.Matrix(); m.postRotate(-45f); m.postTranslate(16.62f, 7.38f); slot.transform(m)
+    slot.addCircle(16.62f, 7.38f, 1.65f, android.graphics.Path.Direction.CW)
+    wr.op(slot, android.graphics.Path.Op.DIFFERENCE)
+    wr.op(hubSeg(8.6f, 8.6f, 19.2f, 19.2f, 3.9f), android.graphics.Path.Op.DIFFERENCE)
+    val sd = hubSeg(4.6f, 4.6f, 8.6f, 8.6f, 4f); sd.op(hubSeg(8.6f, 8.6f, 19.2f, 19.2f, 1.7f), U)
+    p.style = Paint.Style.FILL
+    c.drawPath(wr, p); c.drawPath(sd, p)
     p.style = st; p.strokeWidth = sw
 }
