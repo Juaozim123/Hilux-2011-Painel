@@ -764,28 +764,22 @@ fun drawOtim(c: Canvas, p: Paint) {
 
 
 /** Medidor com ponteiro e chave na grade 24x24 (ícone das Ferramentas). */
-private fun hubSeg(x1: Float, y1: Float, x2: Float, y2: Float, w: Float): android.graphics.Path {
-    val dx = x2 - x1; val dy = y2 - y1
-    val len = Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat()
-    val pa = android.graphics.Path(); pa.addRect(0f, -w / 2, len, w / 2, android.graphics.Path.Direction.CW)
-    val m = android.graphics.Matrix(); m.postRotate(Math.toDegrees(Math.atan2(dy.toDouble(), dx.toDouble())).toFloat()); m.postTranslate(x1, y1); pa.transform(m)
-    pa.addCircle(x1, y1, w / 2, android.graphics.Path.Direction.CW); pa.addCircle(x2, y2, w / 2, android.graphics.Path.Direction.CW)
-    return pa
+private fun hubPath(a: FloatArray, close: Boolean): android.graphics.Path {
+    val pa = android.graphics.Path(); pa.moveTo(a[0], a[1])
+    var i = 2; while (i < a.size) { pa.lineTo(a[i], a[i + 1]); i += 2 }
+    if (close) pa.close(); return pa
 }
 
 fun drawHub(c: Canvas, p: Paint) {
-    // chave de boca + chave de fenda cruzadas: ferramentas
-    val st = p.style; val sw = p.strokeWidth
-    val U = android.graphics.Path.Op.UNION
-    val wr = android.graphics.Path(); wr.addCircle(16.2f, 7.8f, 5.6f, android.graphics.Path.Direction.CW)
-    wr.op(hubSeg(14.2f, 9.8f, 5f, 19f, 3.5f), U)
-    val slot = android.graphics.Path(); slot.addRect(0f, -1.65f, 9f, 1.65f, android.graphics.Path.Direction.CW)
-    val m = android.graphics.Matrix(); m.postRotate(-45f); m.postTranslate(16.62f, 7.38f); slot.transform(m)
-    slot.addCircle(16.62f, 7.38f, 1.65f, android.graphics.Path.Direction.CW)
-    wr.op(slot, android.graphics.Path.Op.DIFFERENCE)
-    wr.op(hubSeg(8.6f, 8.6f, 19.2f, 19.2f, 3.9f), android.graphics.Path.Op.DIFFERENCE)
-    val sd = hubSeg(4.6f, 4.6f, 8.6f, 8.6f, 4f); sd.op(hubSeg(8.6f, 8.6f, 19.2f, 19.2f, 1.7f), U)
-    p.style = Paint.Style.FILL
-    c.drawPath(wr, p); c.drawPath(sd, p)
-    p.style = st; p.strokeWidth = sw
+    // chave de boca + chave de fenda cruzadas, em linhas finas e arredondadas
+    val st = p.style; val sw = p.strokeWidth; val cap = p.strokeCap; val jn = p.strokeJoin
+    p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+    c.save()
+    if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutPath(hubPath(floatArrayOf(10.48f, 8.36f, 21.02f, 18.90f, 18.90f, 21.02f, 8.36f, 10.48f), true))
+    c.drawPath(hubPath(floatArrayOf(21.13f, 5.28f, 21.28f, 5.65f, 21.41f, 6.03f, 21.50f, 6.42f, 21.57f, 6.81f, 21.60f, 7.21f, 21.60f, 7.61f, 21.56f, 8.01f, 21.50f, 8.41f, 21.40f, 8.80f, 21.27f, 9.18f, 21.12f, 9.54f, 20.93f, 9.90f, 20.72f, 10.24f, 20.48f, 10.56f, 20.21f, 10.86f, 19.92f, 11.14f, 19.61f, 11.39f, 19.28f, 11.62f, 18.94f, 11.82f, 18.57f, 11.99f, 18.20f, 12.14f, 17.82f, 12.25f, 17.42f, 12.33f, 17.03f, 12.38f, 16.63f, 12.40f, 16.23f, 12.39f, 15.83f, 12.34f, 15.43f, 12.26f, 15.05f, 12.15f, 14.67f, 12.01f, 8.47f, 18.22f, 8.07f, 18.52f, 7.62f, 18.71f, 7.12f, 18.78f, 6.63f, 18.71f, 6.17f, 18.52f, 5.78f, 18.22f, 5.48f, 17.83f, 5.29f, 17.37f, 5.22f, 16.88f, 5.29f, 16.38f, 5.48f, 15.93f, 5.78f, 15.53f, 11.99f, 9.33f, 11.85f, 8.95f, 11.74f, 8.57f, 11.66f, 8.17f, 11.61f, 7.77f, 11.60f, 7.37f, 11.62f, 6.97f, 11.67f, 6.58f, 11.75f, 6.18f, 11.86f, 5.80f, 12.01f, 5.43f, 12.18f, 5.06f, 12.38f, 4.72f, 12.61f, 4.39f, 12.86f, 4.08f, 13.14f, 3.79f, 13.44f, 3.52f, 13.76f, 3.28f, 14.10f, 3.07f, 14.46f, 2.88f, 14.82f, 2.73f, 15.20f, 2.60f, 15.59f, 2.50f, 15.99f, 2.44f, 16.39f, 2.40f, 16.79f, 2.40f, 17.19f, 2.43f, 17.58f, 2.50f, 17.97f, 2.59f, 18.35f, 2.72f, 18.72f, 2.87f, 17.59f, 4.00f, 17.32f, 4.36f, 17.15f, 4.77f, 17.09f, 5.21f, 17.15f, 5.65f, 17.32f, 6.06f, 17.59f, 6.41f, 17.94f, 6.68f, 18.35f, 6.85f, 18.79f, 6.91f, 19.23f, 6.85f, 19.64f, 6.68f, 20.00f, 6.41f), true), p)
+    c.restore()
+    c.drawPath(hubPath(floatArrayOf(4.75f, 4.05f, 4.98f, 3.85f, 5.23f, 3.70f, 5.51f, 3.58f, 5.80f, 3.51f, 6.10f, 3.49f, 6.39f, 3.51f, 6.68f, 3.58f, 6.96f, 3.70f, 7.21f, 3.85f, 7.44f, 4.05f, 8.71f, 5.32f, 8.91f, 5.55f, 9.06f, 5.80f, 9.18f, 6.08f, 9.25f, 6.37f, 9.27f, 6.66f, 9.25f, 6.96f, 9.18f, 7.25f, 9.06f, 7.53f, 8.91f, 7.78f, 8.71f, 8.01f, 8.01f, 8.71f, 7.78f, 8.91f, 7.53f, 9.06f, 7.25f, 9.18f, 6.96f, 9.25f, 6.66f, 9.27f, 6.37f, 9.25f, 6.08f, 9.18f, 5.80f, 9.06f, 5.55f, 8.91f, 5.32f, 8.71f, 4.05f, 7.44f, 3.85f, 7.21f, 3.70f, 6.96f, 3.58f, 6.68f, 3.51f, 6.39f, 3.49f, 6.10f, 3.51f, 5.80f, 3.58f, 5.51f, 3.70f, 5.23f, 3.85f, 4.98f, 4.05f, 4.75f), true), p)
+    c.drawPath(hubPath(floatArrayOf(9.35f, 7.37f, 10.41f, 8.43f, 8.43f, 10.41f, 7.37f, 9.35f), true), p)
+    c.drawPath(hubPath(floatArrayOf(9.42f, 9.42f, 19.11f, 19.11f), false), p)
+    p.style = st; p.strokeWidth = sw; p.strokeCap = cap; p.strokeJoin = jn
 }
