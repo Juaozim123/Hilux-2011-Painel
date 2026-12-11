@@ -771,15 +771,35 @@ private fun hubPath(a: FloatArray, close: Boolean): android.graphics.Path {
 }
 
 fun drawHub(c: Canvas, p: Paint) {
-    // chave de boca + chave de fenda cruzadas, em linhas finas e arredondadas
-    val st = p.style; val sw = p.strokeWidth; val cap = p.strokeCap; val jn = p.strokeJoin
-    p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+    // chave de boca + chave de fenda cruzadas, preenchidas (como os ícones do Google)
+    val st = p.style; val sh0 = p.shader; val base = p.color
+    p.style = Paint.Style.FILL
+    p.shader = LinearGradient(0f, 2f, 24f, 22f, Color.argb(255, Math.min(255, Color.red(base) + 70), Math.min(255, Color.green(base) + 70), Math.min(255, Color.blue(base) + 60)), base, Shader.TileMode.CLAMP)
+    val wr = hubPath(floatArrayOf(21.73f, 5.96f, 21.84f, 6.30f, 21.92f, 6.64f, 21.97f, 6.99f, 22.00f, 7.35f, 22.00f, 7.70f, 21.97f, 8.06f, 21.91f, 8.41f, 21.82f, 8.75f, 21.71f, 9.09f, 21.57f, 9.41f, 21.41f, 9.73f, 21.22f, 10.03f, 21.01f, 10.31f, 20.78f, 10.58f, 20.53f, 10.83f, 20.25f, 11.06f, 19.96f, 11.26f, 19.66f, 11.45f, 19.34f, 11.61f, 19.01f, 11.74f, 18.68f, 11.84f, 18.33f, 11.92f, 17.98f, 11.97f, 17.62f, 12.00f, 17.27f, 11.99f, 16.92f, 11.96f, 16.57f, 11.90f, 16.22f, 11.81f, 15.89f, 11.70f, 15.56f, 11.56f, 8.24f, 18.88f, 7.93f, 19.12f, 7.56f, 19.27f, 7.18f, 19.32f, 6.79f, 19.27f, 6.43f, 19.12f, 6.12f, 18.88f, 5.88f, 18.57f, 5.73f, 18.21f, 5.68f, 17.82f, 5.73f, 17.44f, 5.88f, 17.07f, 6.12f, 16.76f, 13.44f, 9.44f, 13.30f, 9.11f, 13.19f, 8.78f, 13.10f, 8.43f, 13.04f, 8.08f, 13.01f, 7.73f, 13.00f, 7.38f, 13.03f, 7.02f, 13.08f, 6.67f, 13.16f, 6.32f, 13.26f, 5.99f, 13.39f, 5.66f, 13.55f, 5.34f, 13.74f, 5.04f, 13.94f, 4.75f, 14.17f, 4.47f, 14.42f, 4.22f, 14.69f, 3.99f, 14.97f, 3.78f, 15.27f, 3.59f, 15.59f, 3.43f, 15.91f, 3.29f, 16.25f, 3.18f, 16.59f, 3.09f, 16.94f, 3.03f, 17.30f, 3.00f, 17.65f, 3.00f, 18.01f, 3.03f, 18.36f, 3.08f, 18.70f, 3.16f, 19.04f, 3.27f, 17.34f, 4.97f, 17.04f, 5.36f, 16.85f, 5.82f, 16.79f, 6.31f, 16.85f, 6.80f, 17.04f, 7.26f, 17.34f, 7.66f, 17.74f, 7.96f, 18.20f, 8.15f, 18.69f, 8.21f, 19.18f, 8.15f, 19.64f, 7.96f, 20.03f, 7.66f), true); wr.fillType = Path.FillType.EVEN_ODD
+    wr.addCircle(7.18f, 17.82f, 0.65f, Path.Direction.CW)
     c.save()
     if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutPath(hubPath(floatArrayOf(10.92f, 8.80f, 20.82f, 18.70f, 18.70f, 20.82f, 8.80f, 10.92f), true))
-    c.drawPath(hubPath(floatArrayOf(21.73f, 5.96f, 21.84f, 6.30f, 21.92f, 6.64f, 21.97f, 6.99f, 22.00f, 7.35f, 22.00f, 7.70f, 21.97f, 8.06f, 21.91f, 8.41f, 21.82f, 8.75f, 21.71f, 9.09f, 21.57f, 9.41f, 21.41f, 9.73f, 21.22f, 10.03f, 21.01f, 10.31f, 20.78f, 10.58f, 20.53f, 10.83f, 20.25f, 11.06f, 19.96f, 11.26f, 19.66f, 11.45f, 19.34f, 11.61f, 19.01f, 11.74f, 18.68f, 11.84f, 18.33f, 11.92f, 17.98f, 11.97f, 17.62f, 12.00f, 17.27f, 11.99f, 16.92f, 11.96f, 16.57f, 11.90f, 16.22f, 11.81f, 15.89f, 11.70f, 15.56f, 11.56f, 8.24f, 18.88f, 7.93f, 19.12f, 7.56f, 19.27f, 7.18f, 19.32f, 6.79f, 19.27f, 6.43f, 19.12f, 6.12f, 18.88f, 5.88f, 18.57f, 5.73f, 18.21f, 5.68f, 17.82f, 5.73f, 17.44f, 5.88f, 17.07f, 6.12f, 16.76f, 13.44f, 9.44f, 13.30f, 9.11f, 13.19f, 8.78f, 13.10f, 8.43f, 13.04f, 8.08f, 13.01f, 7.73f, 13.00f, 7.38f, 13.03f, 7.02f, 13.08f, 6.67f, 13.16f, 6.32f, 13.26f, 5.99f, 13.39f, 5.66f, 13.55f, 5.34f, 13.74f, 5.04f, 13.94f, 4.75f, 14.17f, 4.47f, 14.42f, 4.22f, 14.69f, 3.99f, 14.97f, 3.78f, 15.27f, 3.59f, 15.59f, 3.43f, 15.91f, 3.29f, 16.25f, 3.18f, 16.59f, 3.09f, 16.94f, 3.03f, 17.30f, 3.00f, 17.65f, 3.00f, 18.01f, 3.03f, 18.36f, 3.08f, 18.70f, 3.16f, 19.04f, 3.27f, 17.34f, 4.97f, 17.04f, 5.36f, 16.85f, 5.82f, 16.79f, 6.31f, 16.85f, 6.80f, 17.04f, 7.26f, 17.34f, 7.66f, 17.74f, 7.96f, 18.20f, 8.15f, 18.69f, 8.21f, 19.18f, 8.15f, 19.64f, 7.96f, 20.03f, 7.66f), true), p)
+    c.drawPath(wr, p)
     c.restore()
     c.drawPath(hubPath(floatArrayOf(4.48f, 3.92f, 4.70f, 3.73f, 4.94f, 3.59f, 5.20f, 3.48f, 5.47f, 3.41f, 5.76f, 3.39f, 6.04f, 3.41f, 6.31f, 3.48f, 6.57f, 3.59f, 6.81f, 3.73f, 7.03f, 3.92f, 9.15f, 6.04f, 9.33f, 6.25f, 9.48f, 6.49f, 9.59f, 6.76f, 9.65f, 7.03f, 9.68f, 7.31f, 9.65f, 7.59f, 9.59f, 7.87f, 9.48f, 8.13f, 9.33f, 8.37f, 9.15f, 8.58f, 8.58f, 9.15f, 8.37f, 9.33f, 8.13f, 9.48f, 7.87f, 9.59f, 7.59f, 9.65f, 7.31f, 9.68f, 7.03f, 9.65f, 6.76f, 9.59f, 6.49f, 9.48f, 6.25f, 9.33f, 6.04f, 9.15f, 3.92f, 7.03f, 3.73f, 6.81f, 3.59f, 6.57f, 3.48f, 6.31f, 3.41f, 6.04f, 3.39f, 5.76f, 3.41f, 5.47f, 3.48f, 5.20f, 3.59f, 4.94f, 3.73f, 4.70f, 3.92f, 4.48f), true), p)
-    c.drawPath(hubPath(floatArrayOf(9.93f, 7.81f, 10.92f, 8.80f, 8.80f, 10.92f, 7.81f, 9.93f), true), p)
-    c.drawPath(hubPath(floatArrayOf(9.86f, 9.86f, 18.62f, 18.62f), false), p)
-    p.style = st; p.strokeWidth = sw; p.strokeCap = cap; p.strokeJoin = jn
+    c.drawPath(hubPath(floatArrayOf(10.10f, 8.20f, 11.02f, 9.11f, 9.11f, 11.02f, 8.20f, 10.10f), true), p)
+    c.drawPath(hubPath(floatArrayOf(10.60f, 9.54f, 19.16f, 18.09f, 19.35f, 18.43f, 19.35f, 18.82f, 19.16f, 19.16f, 18.82f, 19.35f, 18.43f, 19.35f, 18.09f, 19.16f, 9.54f, 10.60f), true), p)
+    p.shader = sh0; p.style = st
+}
+
+/** Rádio preenchido para a barra de atalhos: corpo cheio, grade e alto-falante vazados. */
+fun drawRadioFilled(c: Canvas, p: Paint) {
+    val st = p.style; val sh0 = p.shader; val base = p.color
+    p.style = Paint.Style.FILL
+    p.shader = LinearGradient(0f, 3f, 0f, 22f, Color.argb(255, Math.min(255, Color.red(base) + 60), Math.min(255, Color.green(base) + 60), Math.min(255, Color.blue(base) + 50)), base, Shader.TileMode.CLAMP)
+    val b = Path(); b.fillType = Path.FillType.EVEN_ODD
+    b.addRoundRect(RectF(2f, 8f, 22f, 21.4f), 3.6f, 3.6f, Path.Direction.CW)
+    b.addRoundRect(RectF(5f, 11.9f, 11.8f, 13.7f), 0.9f, 0.9f, Path.Direction.CW)
+    b.addRoundRect(RectF(5f, 15.5f, 11.8f, 17.3f), 0.9f, 0.9f, Path.Direction.CW)
+    b.addCircle(16.6f, 14.8f, 3.5f, Path.Direction.CW)
+    c.drawPath(b, p)
+    c.drawCircle(16.6f, 14.8f, 1.7f, p)
+    p.style = Paint.Style.STROKE; p.strokeWidth = 1.8f; p.strokeCap = Paint.Cap.ROUND
+    c.drawLine(15.4f, 7.6f, 20.2f, 2.6f, p)
+    p.shader = sh0; p.style = st
 }

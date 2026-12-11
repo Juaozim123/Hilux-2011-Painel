@@ -2600,7 +2600,7 @@ class MainActivity : Activity() {
                     gp0.style = android.graphics.Paint.Style.STROKE; gp0.strokeWidth = 2.3f
                     gp0.strokeCap = android.graphics.Paint.Cap.ROUND; gp0.strokeJoin = android.graphics.Paint.Join.ROUND
                     c.save(); c.scale(n / 24f, n / 24f)
-                    if (src is RadioGlyph) { gp0.color = 0xFFF28A1E.toInt(); drawRadio(c, gp0) } else if (src is HubGlyph) { gp0.color = 0xFF2F6FC0.toInt(); drawHub(c, gp0) } else if (src is OtimGlyph) { gp0.color = 0xFF1FB57A.toInt(); drawOtim(c, gp0) } else { gp0.color = 0xFF1FB8D0.toInt(); drawDiag(c, gp0) }
+                    if (src is RadioGlyph) { gp0.color = 0xFFF28A1E.toInt(); drawRadioFilled(c, gp0) } else if (src is HubGlyph) { gp0.color = 0xFF2F6FC0.toInt(); drawHub(c, gp0) } else if (src is OtimGlyph) { gp0.color = 0xFF1FB57A.toInt(); drawOtim(c, gp0) } else { gp0.color = 0xFF1FB8D0.toInt(); drawDiag(c, gp0) }
                     c.restore()
                 } else {
                     val ob = src.copyBounds()
@@ -2664,6 +2664,13 @@ class MainActivity : Activity() {
                 if (!trans) oc.drawRoundRect(android.graphics.RectF(0f, 0f, n.toFloat(), n.toFloat()), n * 0.24f, n * 0.24f, pt)
                 val m = if (trans) n * 0.06f else n * 0.17f
                 val pb = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+                if (src is RadioGlyph || src is HubGlyph) {
+                    // sombra leve embaixo do desenho, como nos ícones ao lado
+                    val sm = Bitmap.createScaledBitmap(glyph, n / 6, n / 6, true)
+                    val sp = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+                    sp.colorFilter = android.graphics.PorterDuffColorFilter(0x4D000000, android.graphics.PorterDuff.Mode.SRC_IN)
+                    oc.drawBitmap(sm, null, android.graphics.RectF(m, m + n * 0.03f, n - m, n - m + n * 0.03f), sp)
+                }
                 oc.drawBitmap(glyph, null, android.graphics.RectF(m, m, n - m, n - m), pb)
                 android.graphics.drawable.BitmapDrawable(resources, out)
             } catch (e: Exception) { src }
