@@ -1605,6 +1605,7 @@ class MainActivity : Activity() {
             card.addView(mv, FrameLayout.LayoutParams(MATCH, MATCH))
             osm = mv
             mapCar!!.overlay = true
+            ui.postDelayed({ refreshFlow() }, 1500)
         } catch (e: Throwable) { }
         card.addView(mapCar, FrameLayout.LayoutParams(MATCH, MATCH))
 
@@ -1893,7 +1894,7 @@ class MainActivity : Activity() {
         val mv = osm ?: return
         routeOv?.let { mv.overlays.remove(it) }
         val ov = RouteOverlay(r.points, r.segs, { lastLoc }, resources.displayMetrics.density)
-        mv.overlays.add(0, ov)
+        mv.overlays.add(if (flowOv != null) 1 else 0, ov)
         routeOv = ov
         mv.invalidate()
     }
@@ -1975,6 +1976,53 @@ class MainActivity : Activity() {
         } catch (e: Exception) { voiceCb = null; toast("Reconhecimento de voz não encontrado neste aparelho") }
     }
 
+    /** Alfinete vermelho para marcar o destino. */
+    private fun pinDrawable(): Drawable {
+        val w = d(40); val h = d(54)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val r = w / 2f - d(3)
+        val cx = w / 2f; val cy = r + d(3)
+        pt.color = Color.parseColor("#E5484D")
+        val path = android.graphics.Path()
+        path.addCircle(cx, cy, r, android.graphics.Path.Direction.CW)
+        path.moveTo(cx - r * 0.78f, cy + r * 0.62f); path.lineTo(cx, h - d(2).toFloat()); path.lineTo(cx + r * 0.78f, cy + r * 0.62f); path.close()
+        c.drawPath(path, pt)
+        pt.color = Color.WHITE
+        c.drawCircle(cx, cy, r * 0.42f, pt)
+        return android.graphics.drawable.BitmapDrawable(resources, bmp)
+    }
+
+    private var flowOv: org.osmdroid.views.overlay.TilesOverlay? = null
+    private var flowKey = ""
+
+    /** Camada de trânsito ao vivo (TomTom) sobre o mapa: verde livre, amarelo/laranja lento, vermelho parado. Renova a cada 3 min. */
+    private fun refreshFlow() {
+        ui.removeCallbacks(flowTick)
+        val mv = osm ?: return
+        val key = prefs.getString("tomtom_key", "") ?: ""
+        try {
+            flowOv?.let { mv.overlays.remove(it); it.onDetach(mv) }
+            flowOv = null
+            if (key.isEmpty()) { mv.invalidate(); return }
+            val bucket = System.currentTimeMillis() / 180000L
+            val src = object : org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase("TTflow" + bucket, 6, 18, 256, ".png", arrayOf("https://api.tomtom.com/traffic/map/4/tile/flow/relative/")) {
+                override fun getTileURLString(t: Long): String =
+                    baseUrl + org.osmdroid.util.MapTileIndex.getZoom(t) + "/" + org.osmdroid.util.MapTileIndex.getX(t) + "/" + org.osmdroid.util.MapTileIndex.getY(t) + ".png?key=" + key + "&thickness=8"
+            }
+            val prov = org.osmdroid.tileprovider.MapTileProviderBasic(applicationContext, src)
+            val ov = org.osmdroid.views.overlay.TilesOverlay(prov, applicationContext)
+            ov.loadingBackgroundColor = Color.TRANSPARENT
+            ov.loadingLineColor = Color.TRANSPARENT
+            mv.overlays.add(0, ov)
+            flowOv = ov
+            mv.invalidate()
+        } catch (e: Throwable) { }
+        ui.postDelayed(flowTick, 180000L)
+    }
+    private val flowTick = Runnable { refreshFlow() }
+
     private var destMarker: org.osmdroid.views.overlay.Marker? = null
 
     private fun clearDestMarker() {
@@ -2013,6 +2061,7 @@ class MainActivity : Activity() {
                 fun finish(go: Boolean, again: Boolean) {
                     panel?.let { mapCard.removeView(it) }; panel = null
                     clearDestMarker()
+                    mapCar?.visibility = View.VISIBLE
                     if (!wasBig && mapExpanded) setExpanded(false)
                     recenter()
                     if (go) done(spoken) else if (again) retry()
@@ -2023,6 +2072,8 @@ class MainActivity : Activity() {
                         val mk = org.osmdroid.views.overlay.Marker(mv)
                         mk.position = org.osmdroid.util.GeoPoint(to[0], to[1])
                         mk.setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
+                        mk.icon = pinDrawable()
+                        mapCar?.visibility = View.INVISIBLE
                         mv.overlays.add(mk); destMarker = mk
                         freeUntil = Long.MAX_VALUE / 2
                         if (!mapExpanded) setExpanded(true)
@@ -3151,7 +3202,7 @@ class MainActivity : Activity() {
                     tog("Google Maps no lugar do mapa prévia", "mapgoogle", false),
                     nav("Ativar janelas livres (ajuda)", if (freeformOn()) "Ligadas" else "Desligadas") { freeformHelp() },
                     nav("Chave TomTom (trânsito ao vivo)", if ((prefs.getString("tomtom_key", "") ?: "").isNotEmpty()) "Configurada" else "Não configurada") {
-                        askDestination("Cole a chave TomTom", prefs.getString("tomtom_key", "") ?: "", false) { k -> prefs.edit().putString("tomtom_key", k.trim()).apply(); renderSettings() }
+                        askDestination("Cole a chave TomTom", prefs.getString("tomtom_key", "") ?: "", false) { k -> prefs.edit().putString("tomtom_key", k.trim()).apply(); refreshFlow(); renderSettings() }
                     },
                     nav("Como conseguir a chave (grátis)", "developer.tomtom.com") {
                         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://developer.tomtom.com/user/register")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast("Abra developer.tomtom.com") }

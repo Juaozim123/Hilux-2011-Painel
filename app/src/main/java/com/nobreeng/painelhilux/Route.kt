@@ -208,12 +208,87 @@ object Route {
                 val s = secs.getJSONObject(i)
                 if (s.optString("sectionType") != "TRAFFIC") continue
                 val cat = s.optString("simpleCategory")
-                if (cat != "JAM") continue
+                if (cat != "JAM" && cat != "ROAD_WORK" && cat != "ROAD_CLOSURE") continue
                 val mag = s.optInt("magnitudeOfDelay", 1)
                 segs.add(Seg(s.getInt("startPointIndex"), s.getInt("endPointIndex"), if (mag >= 3) 3 else if (mag == 2) 2 else 1))
             }
+            try { segs.addAll(0, flowSegs(pts, key)) } catch (e: Throwable) { }
             RouteInfo(pts, sum.getInt("travelTimeInSeconds"), sum.optInt("trafficDelayInSeconds", 0), sum.getInt("lengthInMeters"), segs, true)
         } catch (e: Exception) { null }
+    }
+
+
+    private fun tileBytes(url: String): ByteArray? {
+        for (sf in listOf<javax.net.ssl.SSLSocketFactory?>(null, Tls.f12)) {
+            try {
+                val c = URL(url).openConnection() as HttpURLConnection
+                if (sf != null && c is javax.net.ssl.HttpsURLConnection) c.sslSocketFactory = sf
+                c.connectTimeout = 5000; c.readTimeout = 9000
+                c.setRequestProperty("User-Agent", "PainelHilux/1.0 (carro Hilux)")
+                if (c.responseCode != 200) return null
+                return c.inputStream.readBytes()
+            } catch (e: Exception) { if (e !is javax.net.ssl.SSLException) return null }
+        }
+        return null
+    }
+
+    /** Cor do trânsito em volta de cada ponto da rota, lida dos azulejos de fluxo da TomTom (como no Google). */
+    private fun flowSegs(pts: List<DoubleArray>, key: String): List<Seg> {
+        val z = 14
+        val n = 1 shl z
+        val cache = HashMap<String, android.graphics.Bitmap?>()
+        fun tile(x: Int, y: Int): android.graphics.Bitmap? = cache.getOrPut("$x/$y") {
+            val b = tileBytes("https://api.tomtom.com/traffic/map/4/tile/flow/relative/$z/$x/$y.png?key=" + URLEncoder.encode(key, "UTF-8") + "&thickness=12")
+            if (b == null) null else android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)
+        }
+        fun level(lat: Double, lon: Double): Int {
+            val fx = (lon + 180.0) / 360.0 * n
+            val rl = Math.toRadians(lat)
+            val fy = (1.0 - Math.log(Math.tan(rl) + 1.0 / Math.cos(rl)) / Math.PI) / 2.0 * n
+            val tx = fx.toInt(); val ty = fy.toInt()
+            val bm = tile(tx, ty) ?: return 0
+            val px = ((fx - tx) * bm.width).toInt(); val py = ((fy - ty) * bm.height).toInt()
+            var worst = 0
+            val hsv = FloatArray(3)
+            for (dx in -3..3) for (dy in -3..3) {
+                val x = px + dx; val y = py + dy
+                if (x < 0 || y < 0 || x >= bm.width || y >= bm.height) continue
+                val c = bm.getPixel(x, y)
+                if ((c ushr 24) < 160) continue
+                android.graphics.Color.colorToHSV(c, hsv)
+                if (hsv[1] < 0.35f) continue
+                val h = hsv[0]
+                val lv = when {
+                    h in 75f..170f -> 0
+                    h in 40f..75f -> 1
+                    h in 18f..40f -> 2
+                    else -> 3
+                }
+                if (lv > worst) worst = lv
+            }
+            return worst
+        }
+        val out = ArrayList<Seg>()
+        var curLv = 0; var start = 0; var acc = 0.0
+        var lastSample = 0
+        val lv = IntArray(pts.size)
+        var i = 0
+        while (i < pts.size) {
+            lv[i] = level(pts[i][0], pts[i][1])
+            // pula ~80 m entre amostras
+            var j = i + 1; var d = 0.0
+            while (j < pts.size && d < 80.0) { d += Math.hypot((pts[j][0] - pts[j-1][0]) * 110540.0, (pts[j][1] - pts[j-1][1]) * 111320.0 * Math.cos(Math.toRadians(pts[j][0]))); j++ }
+            for (k in i + 1 until Math.min(j, pts.size)) lv[k] = lv[i]
+            i = Math.max(j, i + 1)
+        }
+        for (k in pts.indices) {
+            if (lv[k] != curLv) {
+                if (curLv > 0 && k - 1 > start) out.add(Seg(start, k - 1, curLv))
+                curLv = lv[k]; start = k
+            }
+        }
+        if (curLv > 0 && pts.size - 1 > start) out.add(Seg(start, pts.size - 1, curLv))
+        return out
     }
 
     /** Limite de velocidade (km/h) da via mais próxima, do OpenStreetMap. */
