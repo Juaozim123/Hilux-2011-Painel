@@ -2420,10 +2420,10 @@ class MainActivity : Activity() {
                 if (src is RadioGlyph || src is DiagGlyph) {
                     // desenhados direto: só as linhas, sem fundo para eliminar
                     val gp0 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                    gp0.style = android.graphics.Paint.Style.STROKE; gp0.strokeWidth = 1.9f
+                    gp0.style = android.graphics.Paint.Style.STROKE; gp0.strokeWidth = 2.3f
                     gp0.strokeCap = android.graphics.Paint.Cap.ROUND; gp0.strokeJoin = android.graphics.Paint.Join.ROUND
                     c.save(); c.scale(n / 24f, n / 24f)
-                    if (src is RadioGlyph) { gp0.color = 0xFFF0993A.toInt(); drawRadio(c, gp0) } else if (src is OtimGlyph) { gp0.color = 0xFF3FB68B.toInt(); drawOtim(c, gp0) } else { gp0.color = 0xFF27C3D6.toInt(); drawDiag(c, gp0) }
+                    if (src is RadioGlyph) { gp0.color = 0xFFF28A1E.toInt(); drawRadio(c, gp0) } else if (src is OtimGlyph) { gp0.color = 0xFF1FB57A.toInt(); drawOtim(c, gp0) } else { gp0.color = 0xFF1FB8D0.toInt(); drawDiag(c, gp0) }
                     c.restore()
                 } else {
                     val ob = src.copyBounds()
@@ -2464,7 +2464,8 @@ class MainActivity : Activity() {
                 val force = dist < 110
                 val avgL = if (sw > 0) ((sr / sw) * 30 + (sg / sw) * 59 + (sb / sw) * 11) / 100 else 128L
                 // desenho claro demais sobre fundo claro (ex.: Z-Link): escurece e satura para ler bem
-                val boost = !force && Math.abs(avgL - bl) < 120
+                val drawn = src is RadioGlyph || src is DiagGlyph
+                val boost = !force && !drawn && Math.abs(avgL - bl) < 70
                 val fc = if (bl > 128) Color.parseColor("#22324A") else Color.WHITE
                 val glyph = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
                 val gp = IntArray(n * n) { k ->
@@ -2472,8 +2473,8 @@ class MainActivity : Activity() {
                     val rgb = if (force) fc else if (boost) {
                         var r0 = Color.red(v); var g0 = Color.green(v); var b0 = Color.blue(v)
                         val m0 = (r0 + g0 + b0) / 3
-                        r0 = (m0 + (r0 - m0) * 2).coerceIn(0, 255); g0 = (m0 + (g0 - m0) * 2).coerceIn(0, 255); b0 = (m0 + (b0 - m0) * 2).coerceIn(0, 255)
-                        if (bl > 128) Color.rgb(r0 * 55 / 100, g0 * 55 / 100, b0 * 55 / 100)
+                        r0 = (m0 + (r0 - m0) * 15 / 10).coerceIn(0, 255); g0 = (m0 + (g0 - m0) * 15 / 10).coerceIn(0, 255); b0 = (m0 + (b0 - m0) * 15 / 10).coerceIn(0, 255)
+                        if (bl > 128) Color.rgb(r0 * 82 / 100, g0 * 82 / 100, b0 * 82 / 100)
                         else Color.rgb((r0 * 14 / 10 + 50).coerceAtMost(255), (g0 * 14 / 10 + 50).coerceAtMost(255), (b0 * 14 / 10 + 50).coerceAtMost(255))
                     } else v
                     (mask[k] shl 24) or (rgb and 0x00FFFFFF)
