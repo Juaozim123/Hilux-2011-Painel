@@ -805,27 +805,20 @@ fun drawRadioFilled(c: Canvas, p: Paint) {
 }
 
 
-/** Z-Link para a barra de atalhos: carro preenchido com ondas de conexão no topo. */
+/** Z-Link para a barra de atalhos: carro de frente (estilo Material) com ondas de conexão no topo. */
 fun drawZlink(c: Canvas, p: Paint) {
     val st = p.style; val sh0 = p.shader; val base = p.color; val sw = p.strokeWidth; val cap = p.strokeCap
     p.style = Paint.Style.FILL
     p.shader = LinearGradient(0f, 2f, 0f, 22f, Color.argb(255, Math.min(255, Color.red(base) + 60), Math.min(255, Color.green(base) + 60), Math.min(255, Color.blue(base) + 50)), base, Shader.TileMode.CLAMP)
-    val D = Path.Op.DIFFERENCE; val U = Path.Op.UNION
-    val body = Path(); body.addRoundRect(RectF(2f, 12.9f, 22f, 19f), 2.2f, 2.2f, Path.Direction.CW)
-    val cab = Path(); cab.moveTo(4.8f, 13.3f); cab.lineTo(7.2f, 9f); cab.lineTo(16.8f, 9f); cab.lineTo(19.4f, 13.3f); cab.close()
-    body.op(cab, U)
-    val w1 = Path(); w1.moveTo(7f, 12.7f); w1.lineTo(8.3f, 10.3f); w1.lineTo(11.3f, 10.3f); w1.lineTo(11.3f, 12.7f); w1.close()
-    val w2 = Path(); w2.moveTo(12.7f, 12.7f); w2.lineTo(12.7f, 10.3f); w2.lineTo(15.8f, 10.3f); w2.lineTo(17.2f, 12.7f); w2.close()
-    body.op(w1, D); body.op(w2, D)
-    for (x in floatArrayOf(6.9f, 17.1f)) { val h = Path(); h.addCircle(x, 19f, 3.5f, Path.Direction.CW); body.op(h, D) }
-    c.drawPath(body, p)
-    for (x in floatArrayOf(6.9f, 17.1f)) {
-        val wh = Path(); wh.fillType = Path.FillType.EVEN_ODD
-        wh.addCircle(x, 19f, 2.6f, Path.Direction.CW); wh.addCircle(x, 19f, 0.95f, Path.Direction.CW)
-        c.drawPath(wh, p)
-    }
-    p.style = Paint.Style.STROKE; p.strokeWidth = 1.6f; p.strokeCap = Paint.Cap.ROUND
-    c.drawArc(RectF(12f - 2.8f, 7.8f - 2.8f, 12f + 2.8f, 7.8f + 2.8f), -135f, 90f, false, p)
-    c.drawArc(RectF(12f - 5.4f, 7.8f - 5.4f, 12f + 5.4f, 7.8f + 5.4f), -135f, 90f, false, p)
+    val car = Path(); car.fillType = Path.FillType.EVEN_ODD
+    val parts = arrayOf(floatArrayOf(17.81f, 8.41f, 17.81f, 8.41f, 17.75f, 8.26f, 17.68f, 8.13f, 17.59f, 8.01f, 17.48f, 7.90f, 17.36f, 7.80f, 17.23f, 7.72f, 17.09f, 7.65f, 16.94f, 7.60f, 16.78f, 7.57f, 16.62f, 7.56f, 7.38f, 7.56f, 7.22f, 7.57f, 7.06f, 7.60f, 6.91f, 7.65f, 6.77f, 7.72f, 6.64f, 7.80f, 6.52f, 7.90f, 6.42f, 8.01f, 6.33f, 8.13f, 6.25f, 8.26f, 6.19f, 8.41f, 4.44f, 13.44f, 4.44f, 20.16f, 4.45f, 20.30f, 4.48f, 20.42f, 4.53f, 20.55f, 4.60f, 20.66f, 4.69f, 20.75f, 4.78f, 20.84f, 4.89f, 20.91f, 5.02f, 20.96f, 5.14f, 20.99f, 5.28f, 21.00f, 6.12f, 21.00f, 6.26f, 20.99f, 6.38f, 20.96f, 6.51f, 20.91f, 6.62f, 20.84f, 6.71f, 20.75f, 6.80f, 20.66f, 6.87f, 20.55f, 6.92f, 20.42f, 6.95f, 20.30f, 6.96f, 20.16f, 6.96f, 19.32f, 17.04f, 19.32f, 17.04f, 20.16f, 17.05f, 20.30f, 17.08f, 20.42f, 17.13f, 20.55f, 17.20f, 20.66f, 17.29f, 20.75f, 17.38f, 20.84f, 17.49f, 20.91f, 17.62f, 20.96f, 17.74f, 20.99f, 17.88f, 21.00f, 18.72f, 21.00f, 18.86f, 20.99f, 18.98f, 20.96f, 19.11f, 20.91f, 19.22f, 20.84f, 19.31f, 20.75f, 19.40f, 20.66f, 19.47f, 20.55f, 19.52f, 20.42f, 19.55f, 20.30f, 19.56f, 20.16f, 19.56f, 13.44f, 17.81f, 8.41f, 17.81f, 8.41f),
+        floatArrayOf(7.38f, 16.80f, 7.38f, 16.80f, 7.18f, 16.78f, 6.98f, 16.74f, 6.80f, 16.66f, 6.64f, 16.56f, 6.49f, 16.43f, 6.36f, 16.28f, 6.26f, 16.12f, 6.18f, 15.94f, 6.14f, 15.74f, 6.12f, 15.54f, 6.14f, 15.34f, 6.18f, 15.14f, 6.26f, 14.96f, 6.36f, 14.80f, 6.49f, 14.65f, 6.64f, 14.52f, 6.80f, 14.42f, 6.98f, 14.34f, 7.18f, 14.30f, 7.38f, 14.28f, 7.58f, 14.30f, 7.78f, 14.34f, 7.96f, 14.42f, 8.12f, 14.52f, 8.27f, 14.65f, 8.40f, 14.80f, 8.50f, 14.96f, 8.58f, 15.14f, 8.62f, 15.34f, 8.64f, 15.54f, 8.62f, 15.74f, 8.58f, 15.94f, 8.50f, 16.12f, 8.40f, 16.28f, 8.27f, 16.43f, 8.12f, 16.56f, 7.96f, 16.66f, 7.78f, 16.74f, 7.58f, 16.78f, 7.38f, 16.80f, 7.38f, 16.80f),
+        floatArrayOf(16.62f, 16.80f, 16.62f, 16.80f, 16.42f, 16.78f, 16.22f, 16.74f, 16.04f, 16.66f, 15.88f, 16.56f, 15.73f, 16.43f, 15.60f, 16.28f, 15.50f, 16.12f, 15.42f, 15.94f, 15.38f, 15.74f, 15.36f, 15.54f, 15.38f, 15.34f, 15.42f, 15.14f, 15.50f, 14.96f, 15.60f, 14.80f, 15.73f, 14.65f, 15.88f, 14.52f, 16.04f, 14.42f, 16.22f, 14.34f, 16.42f, 14.30f, 16.62f, 14.28f, 16.82f, 14.30f, 17.02f, 14.34f, 17.20f, 14.42f, 17.36f, 14.52f, 17.51f, 14.65f, 17.64f, 14.80f, 17.74f, 14.96f, 17.82f, 15.14f, 17.86f, 15.34f, 17.88f, 15.54f, 17.86f, 15.74f, 17.82f, 15.94f, 17.74f, 16.12f, 17.64f, 16.28f, 17.51f, 16.43f, 17.36f, 16.56f, 17.20f, 16.66f, 17.02f, 16.74f, 16.82f, 16.78f, 16.62f, 16.80f, 16.62f, 16.80f),
+        floatArrayOf(6.12f, 12.60f, 6.12f, 12.60f, 7.38f, 8.82f, 16.62f, 8.82f, 17.88f, 12.60f, 6.12f, 12.60f, 6.12f, 12.60f))
+    for (a in parts) car.addPath(hubPath(a, true))
+    c.drawPath(car, p)
+    p.style = Paint.Style.STROKE; p.strokeWidth = 1.4f; p.strokeCap = Paint.Cap.ROUND
+    c.drawArc(RectF(12f - 2.3f, 6.4f - 2.3f, 12f + 2.3f, 6.4f + 2.3f), -140f, 100f, false, p)
+    c.drawArc(RectF(12f - 4.2f, 6.4f - 4.2f, 12f + 4.2f, 6.4f + 4.2f), -140f, 100f, false, p)
     p.shader = sh0; p.style = st; p.strokeWidth = sw; p.strokeCap = cap
 }
