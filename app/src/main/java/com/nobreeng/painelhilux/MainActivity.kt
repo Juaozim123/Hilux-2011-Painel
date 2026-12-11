@@ -2006,31 +2006,56 @@ class MainActivity : Activity() {
                         .setNegativeButton("Cancelar", null).show()
                     return@post
                 }
-                // marca o ponto no mapa
+                // mostra o destino de perto no mapa (como no Uber) com uma barra de confirmação embaixo
+                val mv = osm
+                val wasBig = mapExpanded
+                var panel: LinearLayout? = null
+                fun finish(go: Boolean, again: Boolean) {
+                    panel?.let { mapCard.removeView(it) }; panel = null
+                    clearDestMarker()
+                    if (!wasBig && mapExpanded) setExpanded(false)
+                    recenter()
+                    if (go) done(spoken) else if (again) retry()
+                }
                 try {
-                    val mv = osm
                     if (mv != null) {
                         clearDestMarker()
                         val mk = org.osmdroid.views.overlay.Marker(mv)
                         mk.position = org.osmdroid.util.GeoPoint(to[0], to[1])
                         mk.setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
                         mv.overlays.add(mk); destMarker = mk
-                        mv.controller.setZoom(15.0)
-                        mv.controller.animateTo(mk.position)
+                        freeUntil = Long.MAX_VALUE / 2
+                        if (!mapExpanded) setExpanded(true)
+                        mv.controller.setZoom(17.0)
+                        mv.controller.setCenter(mk.position)
                         mv.invalidate()
                     }
                 } catch (e: Exception) { }
-                var msg = "Entendi: \"" + spoken + "\""
-                if (addr.isNotEmpty()) msg += "\n\nLocal: " + addr
+                var msg = if (addr.isNotEmpty()) addr else spoken
                 if (l != null) {
                     val res = FloatArray(1); Location.distanceBetween(l.latitude, l.longitude, to[0], to[1], res)
-                    msg += "\n\nDistância em linha reta: " + String.format(java.util.Locale("pt", "BR"), "%.1f km", res[0] / 1000f)
+                    msg += "  ·  " + String.format(java.util.Locale("pt", "BR"), "%.1f km em linha reta", res[0] / 1000f)
                 }
-                AlertDialog.Builder(this).setTitle("É esse o lugar?").setMessage(msg)
-                    .setPositiveButton("Confirmar") { _, _ -> clearDestMarker(); done(spoken) }
-                    .setNeutralButton("Falar de novo") { _, _ -> clearDestMarker(); retry() }
-                    .setNegativeButton("Cancelar") { _, _ -> clearDestMarker() }
-                    .setCancelable(false).show()
+                val pn = LinearLayout(this); pn.orientation = LinearLayout.VERTICAL
+                pn.background = bg(Color.WHITE, 24); pn.elevation = d(12).toFloat()
+                pn.setPadding(d(20), d(14), d(20), d(14))
+                val t1 = text("É esse o lugar?", 22, TEXT, true)
+                val t2 = text(msg, 16, SUB); t2.maxLines = 3
+                val row = LinearLayout(this); row.gravity = Gravity.CENTER
+                fun btn(label: String, primary: Boolean, act: () -> Unit): TextView {
+                    val bt = text(label, 20, if (primary) Color.WHITE else TEXT, true); bt.gravity = Gravity.CENTER
+                    bt.background = bg(Color.parseColor(if (primary) "#2F6FC0" else "#E6EBF5"), 22)
+                    bt.setPadding(d(10), d(14), d(10), d(14))
+                    bt.setOnClickListener { act() }
+                    row.addView(bt, LinearLayout.LayoutParams(0, WRAP, 1f).also { it.setMargins(d(4), d(10), d(4), 0) })
+                    return bt
+                }
+                btn("Cancelar", false) { finish(false, false) }
+                btn("Falar de novo", false) { finish(false, true) }
+                btn("Confirmar", true) { finish(true, false) }
+                pn.addView(t1); pn.addView(t2); pn.addView(row)
+                panel = pn
+                mapCard.addView(pn, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).also { it.setMargins(d(12), 0, d(12), d(12)) })
             }
         }.start()
     }
@@ -2055,7 +2080,7 @@ class MainActivity : Activity() {
         }
         box.addView(et, LinearLayout.LayoutParams(MATCH, WRAP))
         val b = AlertDialog.Builder(this).setTitle(title).setView(box)
-            .setPositiveButton("Ir") { _, _ -> val t = et.text.toString().trim(); if (t.isNotEmpty()) done(t) }
+            .setPositiveButton("Ir") { _, _ -> val t = et.text.toString().trim(); if (t.isNotEmpty()) { if (voice) confirmDest(title, t, done) else done(t) } }
             .setNegativeButton("Cancelar", null)
         val l = lastLoc
         if (l != null && voice) b.setNeutralButton("Aqui") { _, _ -> done(l.latitude.toString() + "," + l.longitude.toString()) }
