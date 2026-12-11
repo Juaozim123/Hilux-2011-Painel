@@ -121,7 +121,7 @@ class ToolsActivity : Activity() {
         head.addView(hv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = d(10) })
         col.addView(head)
         val row = LinearLayout(this); row.orientation = LinearLayout.HORIZONTAL; row.gravity = Gravity.CENTER
-        val lp = { l: Int, r: Int -> LinearLayout.LayoutParams(d(430), d(420)).also { it.leftMargin = d(l); it.rightMargin = d(r) } }
+        val lp = { l: Int, r: Int -> LinearLayout.LayoutParams(d(430), d(470)).also { it.leftMargin = d(l); it.rightMargin = d(r) } }
         row.addView(card(0, "Diagnóstico", "Lê em tempo real os sinais da multimídia e do carro.", listOf("Farol, ré, freio e volante", "Bluetooth e sensores", "Relatório para exportar"), Color.parseColor("#1FA3C4"), Color.parseColor("#2F6FC0"), DiagActivity::class.java), lp(0, 22))
         row.addView(card(1, "Otimizar", "Deixa a multimídia mais leve e fluida.", listOf("Libera memória", "Fecha o que pesa ao fundo", "Desfaz tudo com um toque"), Color.parseColor("#2BAF7B"), Color.parseColor("#1D8E8C"), OtimizarActivity::class.java), lp(22, 0))
         col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.topMargin = d(10) })
