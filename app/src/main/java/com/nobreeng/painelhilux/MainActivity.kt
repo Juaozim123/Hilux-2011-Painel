@@ -261,6 +261,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         HiddenApi.unseal()
+        Seed.apply(getSharedPreferences("painel", MODE_PRIVATE))
         super.onCreate(savedInstanceState)
         hideBars()
         window.statusBarColor = Color.TRANSPARENT
