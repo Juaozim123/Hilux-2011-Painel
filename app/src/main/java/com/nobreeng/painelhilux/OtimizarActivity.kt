@@ -51,8 +51,9 @@ class OtimizarActivity : Activity() {
     private fun pill(c: Int, r: Int = 14) = GradientDrawable().also { it.setColor(c); it.cornerRadius = dp(r).toFloat() }
     private fun btn(t: String, primary: Boolean = false, f: () -> Unit): Button {
         val b = Button(this); b.text = t; b.isAllCaps = false; b.textSize = 15f; b.stateListAnimator = null
-        b.setTextColor(if (primary) Color.WHITE else Color.parseColor("#1D2733"))
-        b.background = pill(if (primary) Color.parseColor("#2F6FC0") else Color.parseColor("#E3E9F3"))
+        b.setTextColor(if (primary) Color.WHITE else Color.parseColor("#2A3B52"))
+        b.background = pill(if (primary) Color.parseColor("#2F6FC0") else Color.WHITE, 25).also { if (!primary) it.setStroke(dp(1), Color.parseColor("#D3DEEE")) }
+        b.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         b.setPadding(dp(18), dp(6), dp(18), dp(6))
         b.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)).also { it.setMargins(dp(4), dp(4), dp(4), dp(4)) }
         b.setOnClickListener { f() }
@@ -91,8 +92,8 @@ class OtimizarActivity : Activity() {
         val hs = HorizontalScrollView(this); hs.addView(row); root.addView(hs)
         val fr = LinearLayout(this)
         val names = listOf("Sugeridos", "Mais pesados", "Seus apps", "Desativados", "Todos")
-        for ((i, n) in names.withIndex()) fr.addView(btn(n) { filter = i; applyFilter() })
-        val hs2 = HorizontalScrollView(this); hs2.addView(fr); root.addView(hs2)
+        for ((i, n) in names.withIndex()) fr.addView(btn(n) { filter = i; applyFilter(); markFilter() }.also { filBtns.add(it) })
+        val hs2 = HorizontalScrollView(this); hs2.addView(fr); root.addView(hs2); markFilter()
         list = ListView(this)
         list.divider = null
         adapter = object : BaseAdapter() {
@@ -220,6 +221,15 @@ class OtimizarActivity : Activity() {
                 applyFilter()
             }
         }.start()
+    }
+
+    private val filBtns = ArrayList<Button>()
+    private fun markFilter() {
+        for ((i, b) in filBtns.withIndex()) {
+            val on = i == filter
+            b.setTextColor(if (on) Color.parseColor("#2F6FC0") else Color.parseColor("#2A3B52"))
+            b.background = pill(if (on) Color.parseColor("#E4EEFB") else Color.WHITE, 25).also { it.setStroke(dp(if (on) 2 else 1), if (on) Color.parseColor("#2F6FC0") else Color.parseColor("#D3DEEE")) }
+        }
     }
 
     private fun applyFilter() {

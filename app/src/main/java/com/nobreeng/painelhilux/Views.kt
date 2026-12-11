@@ -765,12 +765,7 @@ fun drawOtim(c: Canvas, p: Paint) {
 
 /** Medidor com ponteiro e chave na grade 24x24 (ícone das Ferramentas). */
 fun drawHub(c: Canvas, p: Paint) {
-    val arc = RectF(3f, 4f, 21f, 22f)
-    c.drawArc(arc, 150f, 240f, false, p)
-    c.drawLine(12f, 13f, 16.4f, 8.4f, p)
-    val f = p.style; p.style = Paint.Style.FILL
-    c.drawCircle(12f, 13f, 1.5f, p)
-    p.style = f
-    c.drawLine(5.2f, 17.2f, 6.4f, 16.4f, p); c.drawLine(18.8f, 17.2f, 17.6f, 16.4f, p)
-    c.drawLine(12f, 5.8f, 12f, 7.2f, p)
+    // chave inglesa: ferramentas
+    c.drawArc(RectF(10.6f, 3.4f, 20.6f, 13.4f), -13f, 296f, false, p)
+    c.drawLine(12.06f, 11.94f, 4.6f, 19.4f, p)
 }

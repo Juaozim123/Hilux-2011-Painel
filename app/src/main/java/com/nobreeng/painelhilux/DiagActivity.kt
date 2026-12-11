@@ -469,7 +469,7 @@ class DiagActivity : Activity() {
             gps = null; add("GPS: parado"); return
         }
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 2)
+            internalLaunch = true; requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 2)
             add("GPS: aceite a permissão e toque de novo"); return
         }
         val l = object : LocationListener {
@@ -576,8 +576,36 @@ class DiagActivity : Activity() {
     private var tts: android.speech.tts.TextToSpeech? = null
     private var ttsOk = false
     private var voiceOn = true
+    private var inFg = true
+    private var internalLaunch = false
+    override fun startActivity(intent: Intent?, options: Bundle?) { internalLaunch = true; super.startActivity(intent, options) }
+    override fun startActivityForResult(intent: Intent?, requestCode: Int, options: Bundle?) { internalLaunch = true; super.startActivityForResult(intent, requestCode, options) }
+
+    /** Encerra o diagnóstico: para a voz, o teste em andamento e o passo a passo. */
+    private fun stopAll() {
+        try { tts?.stop() } catch (e: Exception) { }
+        try { wiz?.visibility = View.GONE } catch (e: Exception) { }
+        if (trip || recording) return
+        handler.removeCallbacksAndMessages(null)
+        if (running) {
+            running = false
+            try { bStart.text = "Iniciar"; status.text = "Parado." } catch (e: Exception) { }
+        }
+        try { if (sensing) toggleSensors() } catch (e: Exception) { }
+    }
+
+    override fun onResume() { super.onResume(); inFg = true; internalLaunch = false }
+
+    override fun onPause() {
+        super.onPause()
+        inFg = false
+        if (internalLaunch) { try { tts?.stop() } catch (e: Exception) { }; return }
+        stopAll()
+        if (!isFinishing && !trip && !recording) finish()
+    }
+
     private fun say(t: String) {
-        if (!voiceOn) return
+        if (!voiceOn || !inFg) return
         if (tts == null) {
             tts = android.speech.tts.TextToSpeech(applicationContext) { st ->
                 if (st == android.speech.tts.TextToSpeech.SUCCESS) { tts?.language = Locale("pt", "BR"); ttsOk = true; tts?.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "d") }
@@ -669,7 +697,7 @@ class DiagActivity : Activity() {
 
     private fun cameraTest() {
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), 3)
+            internalLaunch = true; requestPermissions(arrayOf(Manifest.permission.CAMERA), 3)
             add("Câmera: aceite a permissão e toque de novo"); return
         }
         try {
@@ -891,7 +919,7 @@ class DiagActivity : Activity() {
     @Suppress("MissingPermission")
     private fun obdTest() {
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 77)
+            internalLaunch = true; requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 77)
             add("Aceite a permissão de Bluetooth e toque em Teste OBD-II de novo")
             return
         }
@@ -1042,8 +1070,9 @@ class DiagActivity : Activity() {
         b.isAllCaps = false
         b.textSize = 15f
         b.stateListAnimator = null
-        b.setTextColor(if (primary) Color.WHITE else Color.parseColor("#1D2733"))
-        b.background = pill(if (primary) Color.parseColor("#2F6FC0") else Color.parseColor("#E3E9F3"))
+        b.setTextColor(if (primary) Color.WHITE else Color.parseColor("#2A3B52"))
+        b.background = pill(if (primary) Color.parseColor("#2F6FC0") else Color.WHITE, 25).also { if (!primary) it.setStroke(dp(1), Color.parseColor("#D3DEEE")) }
+        b.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         b.setPadding(dp(18), dp(6), dp(18), dp(6))
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50))
         lp.setMargins(dp(4), dp(4), dp(4), dp(4))
@@ -1107,7 +1136,7 @@ class DiagActivity : Activity() {
         wizCount = TextView(this); wizCount.textSize = 15f; wizCount.setTextColor(Color.parseColor("#5C6B80"))
         top.addView(wizCount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val close = btn("Sair do passo a passo")
-        close.setOnClickListener { w.visibility = View.GONE }
+        close.setOnClickListener { w.visibility = View.GONE; try { tts?.stop() } catch (e: Exception) { } }
         top.addView(close)
         w.addView(top)
         wizBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
@@ -1247,7 +1276,7 @@ class DiagActivity : Activity() {
 
     private fun buildUi() {
         if (Build.VERSION.SDK_INT >= 31) {
-            try { requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1) } catch (e: Exception) { }
+            try { internalLaunch = true; requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1) } catch (e: Exception) { }
         }
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL

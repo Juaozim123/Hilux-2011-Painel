@@ -42,10 +42,11 @@ class ToolsActivity : Activity() {
             p.style = Paint.Style.FILL
             p.shader = LinearGradient(0f, 0f, w, h, c1, c2, Shader.TileMode.CLAMP)
             c.drawRoundRect(RectF(0f, 0f, w, h), w * 0.28f, w * 0.28f, p)
+            p.color = Color.argb(34, 255, 255, 255); c.drawCircle(w * 0.88f, h * 0.08f, w * 0.5f, p)
             p.shader = null
             p.style = Paint.Style.STROKE; p.color = Color.WHITE; p.strokeWidth = 1.9f
             p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
-            val g = w * 0.56f
+            val g = w * 0.54f
             c.save(); c.translate((w - g) / 2f, (h - g) / 2f); c.scale(g / 24f, g / 24f)
             if (kind == 0) drawDiag(c, p) else drawOtim(c, p)
             c.restore()
@@ -55,29 +56,39 @@ class ToolsActivity : Activity() {
     private var ramChip: TextView? = null
 
     private fun chip(txt: String, col: Int): TextView {
-        val c = TextView(this); c.text = txt; c.textSize = 14f; c.setTextColor(col); c.typeface = Typeface.DEFAULT_BOLD
+        val c = TextView(this); c.text = txt; c.textSize = 15f; c.setTextColor(col); c.typeface = Typeface.DEFAULT_BOLD
         val b = GradientDrawable(); b.setColor(Color.argb(28, Color.red(col), Color.green(col), Color.blue(col))); b.cornerRadius = d(14).toFloat(); c.background = b
         c.setPadding(d(12), d(5), d(12), d(5)); return c
     }
 
-    private fun card(kind: Int, title: String, desc: String, c1: Int, c2: Int, go: Class<*>): View {
+    private fun card(kind: Int, title: String, desc: String, items: List<String>, c1: Int, c2: Int, go: Class<*>): View {
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
-        card.setPadding(d(26), d(26), d(26), d(24))
+        card.setPadding(d(30), d(30), d(30), d(28))
         val bg = GradientDrawable(); bg.setColor(Color.WHITE); bg.cornerRadius = d(28).toFloat(); bg.setStroke(d(1), Color.parseColor("#D3DEEE"))
         card.background = bg
         val tile = GlyphTile(this, kind, c1, c2)
-        card.addView(tile, LinearLayout.LayoutParams(d(76), d(76)))
-        val t = TextView(this); t.text = title; t.setTextColor(TEXT); t.textSize = 27f; t.typeface = Typeface.DEFAULT_BOLD
-        card.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = d(18) })
-        val s = TextView(this); s.text = desc; s.setTextColor(SUB); s.textSize = 16f; s.setLineSpacing(0f, 1.15f)
-        card.addView(s, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.topMargin = d(10) })
+        card.addView(tile, LinearLayout.LayoutParams(d(96), d(96)))
+        val t = TextView(this); t.text = title; t.setTextColor(TEXT); t.textSize = 32f; t.typeface = Typeface.DEFAULT_BOLD
+        card.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = d(20) })
+        val s = TextView(this); s.text = desc; s.setTextColor(SUB); s.textSize = 18f; s.setLineSpacing(0f, 1.15f)
+        card.addView(s, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = d(8) })
+        val lst = LinearLayout(this); lst.orientation = LinearLayout.VERTICAL
+        for (item in items) {
+            val r = LinearLayout(this); r.gravity = Gravity.CENTER_VERTICAL
+            val dot = View(this); val dg = GradientDrawable(); dg.shape = GradientDrawable.OVAL; dg.setColor(c2); dot.background = dg
+            r.addView(dot, LinearLayout.LayoutParams(d(7), d(7)))
+            val tx = TextView(this); tx.text = item; tx.textSize = 16f; tx.setTextColor(Color.parseColor("#3C4B60"))
+            r.addView(tx, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { l -> l.leftMargin = d(10) })
+            lst.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { l -> l.topMargin = d(5) })
+        }
+        card.addView(lst, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.topMargin = d(8) })
         val ch = if (kind == 0) chip("Somente leitura", Color.parseColor("#1F8FB0")) else chip("Memória livre …", Color.parseColor("#1F9D6A")).also { ramChip = it }
         card.addView(ch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = d(12) })
-        val pill = TextView(this); pill.text = "Abrir  →"; pill.setTextColor(Color.WHITE); pill.textSize = 18f; pill.typeface = Typeface.DEFAULT_BOLD
+        val pill = TextView(this); pill.text = "Abrir  →"; pill.setTextColor(Color.WHITE); pill.textSize = 20f; pill.typeface = Typeface.DEFAULT_BOLD
         pill.gravity = Gravity.CENTER
-        val pb = GradientDrawable(); pb.setColor(ACCENT); pb.cornerRadius = d(22).toFloat(); pill.background = pb
-        pill.setPadding(d(26), d(11), d(26), d(11))
+        val pb = GradientDrawable(); pb.setColor(ACCENT); pb.cornerRadius = d(26).toFloat(); pill.background = pb
+        pill.setPadding(d(32), d(13), d(32), d(13))
         card.addView(pill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         card.setOnTouchListener { v, e ->
             when (e.action) {
@@ -104,15 +115,15 @@ class ToolsActivity : Activity() {
         back.setOnClickListener { finish() }
         head.addView(back, LinearLayout.LayoutParams(d(48), d(48)))
         val hv = LinearLayout(this); hv.orientation = LinearLayout.VERTICAL
-        val h1 = TextView(this); h1.text = "Ferramentas do Painel"; h1.textSize = 28f; h1.setTextColor(TEXT); h1.typeface = Typeface.DEFAULT_BOLD
-        val h2 = TextView(this); h2.text = "Escolha o que você quer fazer"; h2.textSize = 16f; h2.setTextColor(SUB)
+        val h1 = TextView(this); h1.text = "Ferramentas do Painel"; h1.textSize = 30f; h1.setTextColor(TEXT); h1.typeface = Typeface.DEFAULT_BOLD
+        val h2 = TextView(this); h2.text = "Escolha o que você quer fazer"; h2.textSize = 17f; h2.setTextColor(SUB)
         hv.addView(h1); hv.addView(h2)
         head.addView(hv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = d(10) })
         col.addView(head)
         val row = LinearLayout(this); row.orientation = LinearLayout.HORIZONTAL; row.gravity = Gravity.CENTER
-        val lp = { l: Int, r: Int -> LinearLayout.LayoutParams(d(340), d(300)).also { it.leftMargin = d(l); it.rightMargin = d(r) } }
-        row.addView(card(0, "Diagnóstico", "Lê em tempo real os sinais da multimídia e do carro: farol, ré, freio, volante, Bluetooth e sensores. Serve para ajustar o Painel ao seu carro.", Color.parseColor("#1FA3C4"), Color.parseColor("#2F6FC0"), DiagActivity::class.java), lp(0, 18))
-        row.addView(card(1, "Otimizar", "Libera memória e fecha o que pesa em segundo plano, para a multimídia ficar mais fluida. Mostra o que foi ajustado.", Color.parseColor("#2BAF7B"), Color.parseColor("#1D8E8C"), OtimizarActivity::class.java), lp(18, 0))
+        val lp = { l: Int, r: Int -> LinearLayout.LayoutParams(d(430), d(420)).also { it.leftMargin = d(l); it.rightMargin = d(r) } }
+        row.addView(card(0, "Diagnóstico", "Lê em tempo real os sinais da multimídia e do carro.", listOf("Farol, ré, freio e volante", "Bluetooth e sensores", "Relatório para exportar"), Color.parseColor("#1FA3C4"), Color.parseColor("#2F6FC0"), DiagActivity::class.java), lp(0, 22))
+        row.addView(card(1, "Otimizar", "Deixa a multimídia mais leve e fluida.", listOf("Libera memória", "Fecha o que pesa ao fundo", "Desfaz tudo com um toque"), Color.parseColor("#2BAF7B"), Color.parseColor("#1D8E8C"), OtimizarActivity::class.java), lp(22, 0))
         col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.topMargin = d(10) })
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
