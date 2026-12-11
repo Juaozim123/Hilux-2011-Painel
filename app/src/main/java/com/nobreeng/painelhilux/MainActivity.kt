@@ -1975,6 +1975,66 @@ class MainActivity : Activity() {
         } catch (e: Exception) { voiceCb = null; toast("Reconhecimento de voz não encontrado neste aparelho") }
     }
 
+    private var destMarker: org.osmdroid.views.overlay.Marker? = null
+
+    private fun clearDestMarker() {
+        val mv = osm
+        destMarker?.let { m -> mv?.overlays?.remove(m); mv?.invalidate() }
+        destMarker = null
+    }
+
+    /** Depois da voz: acha o lugar, mostra o ponto no mapa e pede confirmação antes de traçar a rota. */
+    private fun confirmDest(title: String, spoken: String, done: (String) -> Unit) {
+        val l = lastLoc
+        toast("Procurando: " + spoken.take(40))
+        Thread {
+            val to = try { Route.geocode(this, spoken, l?.latitude ?: -3.73, l?.longitude ?: -38.52) } catch (e: Exception) { null }
+            var addr = ""
+            if (to != null) try {
+                if (android.location.Geocoder.isPresent()) {
+                    @Suppress("DEPRECATION")
+                    val r = android.location.Geocoder(this, java.util.Locale("pt", "BR")).getFromLocation(to[0], to[1], 1)
+                    if (r != null && r.isNotEmpty()) addr = r[0].getAddressLine(0) ?: ""
+                }
+            } catch (e: Exception) { }
+            ui.post {
+                val retry = { askDestination(title, "", true, done) }
+                if (to == null) {
+                    AlertDialog.Builder(this).setTitle("Não encontrei")
+                        .setMessage("Entendi: \"" + spoken + "\"\nNão achei esse lugar.")
+                        .setPositiveButton("Falar de novo") { _, _ -> retry() }
+                        .setNegativeButton("Cancelar", null).show()
+                    return@post
+                }
+                // marca o ponto no mapa
+                try {
+                    val mv = osm
+                    if (mv != null) {
+                        clearDestMarker()
+                        val mk = org.osmdroid.views.overlay.Marker(mv)
+                        mk.position = org.osmdroid.util.GeoPoint(to[0], to[1])
+                        mk.setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER, org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM)
+                        mv.overlays.add(mk); destMarker = mk
+                        mv.controller.setZoom(15.0)
+                        mv.controller.animateTo(mk.position)
+                        mv.invalidate()
+                    }
+                } catch (e: Exception) { }
+                var msg = "Entendi: \"" + spoken + "\""
+                if (addr.isNotEmpty()) msg += "\n\nLocal: " + addr
+                if (l != null) {
+                    val res = FloatArray(1); Location.distanceBetween(l.latitude, l.longitude, to[0], to[1], res)
+                    msg += "\n\nDistância em linha reta: " + String.format(java.util.Locale("pt", "BR"), "%.1f km", res[0] / 1000f)
+                }
+                AlertDialog.Builder(this).setTitle("É esse o lugar?").setMessage(msg)
+                    .setPositiveButton("Confirmar") { _, _ -> clearDestMarker(); done(spoken) }
+                    .setNeutralButton("Falar de novo") { _, _ -> clearDestMarker(); retry() }
+                    .setNegativeButton("Cancelar") { _, _ -> clearDestMarker() }
+                    .setCancelable(false).show()
+            }
+        }.start()
+    }
+
     private fun askDestination(title: String, current: String, voice: Boolean = true, done: (String) -> Unit) {
         val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL; box.gravity = Gravity.CENTER_HORIZONTAL
         box.setPadding(d(24), d(12), d(24), d(4))
@@ -1988,7 +2048,7 @@ class MainActivity : Activity() {
             mic.background = oval(Color.parseColor("#2F6FC0"))
             val lbl = text("Toque e fale o destino", 18, SUB); lbl.gravity = Gravity.CENTER
             mic.setOnClickListener {
-                speak("Para onde vamos?") { r -> et.setText(r); dlg.dismiss(); done(r) }
+                speak("Para onde vamos?") { r -> dlg.dismiss(); confirmDest(title, r, done) }
             }
             box.addView(mic, LinearLayout.LayoutParams(d(110), d(110)))
             box.addView(lbl, LinearLayout.LayoutParams(WRAP, WRAP).also { it.topMargin = d(8); it.bottomMargin = d(10) })
@@ -2002,7 +2062,7 @@ class MainActivity : Activity() {
         dlg = b.create()
         dlg.show()
         // dirigindo: já abre ouvindo
-        if (voice && current.isEmpty()) ui.postDelayed({ if (dlg.isShowing) speak("Para onde vamos?") { r -> et.setText(r); dlg.dismiss(); done(r) } }, 350)
+        if (voice && current.isEmpty()) ui.postDelayed({ if (dlg.isShowing) speak("Para onde vamos?") { r -> dlg.dismiss(); confirmDest(title, r, done) } }, 350)
     }
 
     private fun roundBtn(label: String, size: Int, primary: Boolean, action: () -> Unit): TextView {
